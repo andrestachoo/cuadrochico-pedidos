@@ -38,7 +38,7 @@ function makeQuote(qty = 12): Quote {
 const now = new Date('2026-12-01T12:00:00-06:00');
 const farSlot = { date: '2026-12-15', time: '10:00' };
 const nearSlot = { date: '2026-12-03', time: '18:00' };
-const draft = { ...EMPTY_CUSTOMER, name: 'Ana López', phone: '8112345678' };
+const draft = { ...EMPTY_CUSTOMER, name: 'Ana López', phone: '8112345678', email: 'ana@example.com' };
 const days = [
   { date: '2026-12-02', slots: [], problem: 'too_soon' as const },
   { date: '2026-12-03', slots: [{ time: '18:00', remaining: null, available: true }] },
@@ -142,6 +142,9 @@ describe('checkout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar pedido' }));
     expect(props.onSubmit).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Nombre').getAttribute('aria-invalid')).toBe('true');
+    const email = screen.getByLabelText('Correo');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText(/ahí te mandamos la liga de tu pedido/)).toBeTruthy();
   });
 
   it('muestra la anticipación según el tamaño y el aviso de cambio', () => {

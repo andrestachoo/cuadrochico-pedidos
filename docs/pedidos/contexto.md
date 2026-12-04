@@ -61,7 +61,7 @@ Sin investigación directa con clientes todavía **[SUPUESTO]**. Antes de invert
   - **Mercado Pago Checkout Pro:** acepta tarjeta, OXXO y SPEI. Cobra 3.49 % + $4 + IVA si el dinero se libera al momento, y 2.95 % si se libera a los 30 días. El pago se confirma solo mediante webhook.
   - **PayPal queda descartado:** cobra 3.95 % + cuota fija y en México se usa menos para pagos locales.
 - **Equipo:** sin desarrollador de planta. El código debe ser legible, probado y fácil de desplegar con un solo comando.
-- **Legal:** aviso de privacidad (LFPDPPP). Solo pedimos nombre y teléfono; el correo es opcional.
+- **Legal:** aviso de privacidad (LFPDPPP). Pedimos nombre, teléfono y correo. El correo es obligatorio porque ahí le llega al cliente la liga para ver su pedido; solo se usa para avisos de ese pedido.
 
 ## 5. Postura ética (no negociable)
 

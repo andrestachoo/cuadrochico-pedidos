@@ -280,7 +280,12 @@ export function Checkout(props: Props) {
           { type: 'tel', inputMode: 'tel', autoComplete: 'tel' },
           'Te escribimos solo sobre este pedido.',
         )}
-        {field('email', 'Correo (opcional)', { type: 'email', autoComplete: 'email' })}
+        {field(
+          'email',
+          'Correo',
+          { type: 'email', inputMode: 'email', autoComplete: 'email', maxLength: 254 },
+          'Ahí te mandamos la liga para ver tu pedido.',
+        )}
         <details class="notes" open={!!draft.notes}>
           <summary>Agregar una nota para el equipo</summary>
           <label class="sr-only" for="f-notes">

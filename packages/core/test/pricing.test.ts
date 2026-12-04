@@ -140,7 +140,7 @@ describe('chargeFor', () => {
   });
   it('el pedido exige elegir plan; no hay uno por defecto', () => {
     const base = {
-      customer: { name: 'Ana López', phone: '81 1234 5678' },
+      customer: { name: 'Ana López', phone: '81 1234 5678', email: 'ana@example.com' },
       fulfillment: { type: 'pickup' },
       slot: { date: '2026-12-04', time: '12:00' },
       lines: [line('cold-brew', 6)],

@@ -33,7 +33,7 @@ export function slotBetween(minH: number, maxH: number): { date: string; time: s
 
 export function orderInput(over: Partial<CreateOrderRequest> = {}): CreateOrderRequest {
   return {
-    customer: { name: 'Ana López', phone: '81 1234 5678', email: '' },
+    customer: { name: 'Ana López', phone: '81 1234 5678', email: 'ana@example.com' },
     fulfillment: { type: 'pickup' },
     slot: slotBetween(240, 320),
     lines: [
