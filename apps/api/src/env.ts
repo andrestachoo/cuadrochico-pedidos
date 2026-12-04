@@ -16,6 +16,11 @@ export interface Env {
   TRANSFER_CLABE?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
+  /** Correos al cliente con Resend. MAIL_FROM: remitente de un dominio verificado, p. ej. "Cuadrochico <pedidos@dominio.mx>". */
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
+  /** Opcional: a dónde llegan las respuestas del cliente. */
+  MAIL_REPLY_TO?: string;
   TURNSTILE_SECRET?: string;
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
   GOOGLE_CALENDAR_ID?: string;

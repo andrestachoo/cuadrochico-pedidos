@@ -199,7 +199,14 @@ export const OrderInputSchema = z.object({
   customer: z.object({
     name: z.string().trim().min(2, 'escribe tu nombre').max(80),
     phone: PhoneSchema,
-    email: z.union([z.email('correo no válido'), z.literal('')]).default(''),
+    /** Obligatorio: ahí le llega al cliente la liga para ver su pedido. */
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1, 'escribe tu correo: ahí te mandamos la liga de tu pedido')
+      .max(254, 'correo demasiado largo')
+      .pipe(z.email('correo no válido')),
   }),
   fulfillment: z.discriminatedUnion('type', [
     z.object({ type: z.literal('pickup') }),

@@ -30,7 +30,7 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { alertError } from './alerts';
 import { bookingsBetween, insertOrder, transition } from './db';
-import { onOrderCreated, onPaymentUpdated, onStatusChanged } from './effects';
+import { onExpired, onOrderCreated, onPaymentUpdated, onStatusChanged } from './effects';
 import { type AppEnv, type Env, settingsFor } from './env';
 import { createPreference, feeCents, getPayment, toCents, verifySignature } from './mercadopago';
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
@@ -245,9 +245,9 @@ app.post('/api/orders', async (c) => {
     return slotError(checkSlot(date, time, qv.drinks, now, settings, again) ?? 'slot_full');
   }
 
-  background(c, onOrderCreated(env, row));
   const payment = paymentFor(row, settings);
   if (!payment) throw new Error('Método de pago sin instrucciones');
+  background(c, onOrderCreated(env, row, settings, orderUrl, payment));
   const body: CreateOrderResponse = { order: toPublicOrder(row, settings, now), accessToken, payment };
   return c.json(body, 201);
 });
@@ -532,10 +532,10 @@ export async function expireOverdue(env: Env, now = new Date()): Promise<string[
   const nowIso = now.toISOString();
   const { results } = await env.DB.prepare(
     `UPDATE orders SET status = 'expired', updated_at = ?
-     WHERE status = 'pending_payment' AND expires_at <= ? RETURNING code`,
+     WHERE status = 'pending_payment' AND expires_at <= ? RETURNING *`,
   )
     .bind(nowIso, nowIso)
-    .all<{ code: string }>();
+    .all<OrderRow>();
   const codes = results.map((r) => r.code);
   if (codes.length)
     await env.DB.batch(
@@ -548,5 +548,6 @@ export async function expireOverdue(env: Env, now = new Date()): Promise<string[
         ),
       ),
     );
+  await onExpired(env, results, settingsFor(env));
   return codes;
 }

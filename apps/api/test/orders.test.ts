@@ -138,13 +138,14 @@ describe('POST /api/orders', () => {
   });
 
   it('responde errores de validación con path y mensaje', async () => {
-    const input = orderInput({ customer: { name: 'Ana', phone: '123' } });
+    const input = orderInput({ customer: { name: 'Ana', phone: '123', email: '' } });
     const { paymentPlan: _omit, ...withoutPlan } = input;
     const { res, body } = await create(withoutPlan as ReturnType<typeof orderInput>);
     expect(res.status).toBe(400);
     expect(body.error).toBe('validation');
     const paths = (body as Extract<ApiError, { error: 'validation' }>).issues.map((i) => i.path);
     expect(paths).toContain('customer.phone');
+    expect(paths).toContain('customer.email');
     expect(paths).toContain('paymentPlan');
     const bad = await call('/api/orders', { method: 'POST', body: 'no es json' });
     expect(bad.status).toBe(400);
@@ -226,7 +227,8 @@ describe('POST /api/orders/:code/cancel', () => {
     const ev = await env.DB.prepare('SELECT type FROM order_events WHERE order_code = ? ORDER BY id')
       .bind(body.order.code)
       .all();
-    expect(ev.results.map((r) => r.type)).toEqual(['created', 'status']);
+    expect(ev.results.map((r) => r.type)).toEqual(['created', 'email_sent', 'status', 'email_sent']);
+    expect(out.mails.at(-1)?.subject).toBe(`Pedido ${body.order.code} cancelado`);
   });
 
   it('no cancela un pedido creado con menos de 72 h de anticipación', async () => {
