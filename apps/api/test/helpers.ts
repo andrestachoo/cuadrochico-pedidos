@@ -134,6 +134,9 @@ export interface Outbound {
   telegram: string[];
   mails: { from: string; to: string[]; subject: string; text: string; html: string }[];
   mailStatus: number;
+  /** CSV de la pestaña App del Excel publicada. */
+  excelCsv: string;
+  excelStatus: number;
   calendar: { method: string; url: string; body: Record<string, unknown> | null }[];
   tokenRequests: number;
   payments: Map<string, MpPayment>;
@@ -155,6 +158,8 @@ export function mockOutbound(): Outbound {
     telegram: [],
     mails: [],
     mailStatus: 200,
+    excelCsv: '',
+    excelStatus: 200,
     calendar: [],
     tokenRequests: 0,
     payments: new Map(),
@@ -196,6 +201,8 @@ export function mockOutbound(): Outbound {
       out.mails.push(JSON.parse(text) as Outbound['mails'][number]);
       return out.mailStatus === 200 ? json({ id: 'mail-1' }) : json({ message: 'rechazado' }, out.mailStatus);
     }
+    if (url.host === 'docs.google.com' && url.pathname.endsWith('/pub'))
+      return new Response(out.excelCsv, { status: out.excelStatus, headers: { 'content-type': 'text/csv' } });
     if (url.host === 'oauth2.googleapis.com') {
       out.tokenRequests++;
       const assertion = String((await req.formData()).get('assertion') ?? '');

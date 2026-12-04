@@ -7,6 +7,7 @@ export * from './cancellation';
 export * from './pricing';
 export * from './schedule';
 export * from './schema';
+export * from './team';
 
 /** Menú y configuración por defecto, validados al importarse: un JSON mal editado falla en build y en pruebas, no en producción. */
 export const defaultMenu = MenuSchema.parse(menuJson);

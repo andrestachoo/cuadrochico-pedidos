@@ -1,6 +1,7 @@
 import { alertError } from './alerts';
 import { app, expireOverdue } from './app';
 import type { Env } from './env';
+import { syncExcelPrices } from './excel';
 
 export default {
   fetch: app.fetch,
@@ -11,6 +12,16 @@ export default {
         async (err) => {
           console.error('cron', err);
           await alertError(env, 'cron de pedidos vencidos', err);
+        },
+      ),
+    );
+    // Independiente de lo anterior: si el Excel falla, los pedidos vencidos se procesan igual.
+    ctx.waitUntil(
+      syncExcelPrices(env).then(
+        () => undefined,
+        async (err) => {
+          console.error('excel', err);
+          await alertError(env, 'lectura del Excel de precios', err);
         },
       ),
     );
