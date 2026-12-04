@@ -111,13 +111,15 @@ export function testEnv(over: Partial<Env> = {}): Env {
     TRANSFER_CLABE: '012345678901234567',
     TELEGRAM_BOT_TOKEN: 'bot-token',
     TELEGRAM_CHAT_ID: '-100',
+    RESEND_API_KEY: 're_prueba',
+    MAIL_FROM: 'Cuadrochico <pedidos@cuadrochico.test>',
     GOOGLE_SERVICE_ACCOUNT_JSON: sa.json,
     GOOGLE_CALENDAR_ID: 'equipo@group.calendar.google.com',
     ...over,
   };
 }
 
-// ---------- fetch simulado: Mercado Pago, Telegram, Google y Turnstile
+// ---------- fetch simulado: Mercado Pago, Telegram, Resend, Google y Turnstile
 
 export interface MpPayment {
   id: number;
@@ -130,6 +132,8 @@ export interface MpPayment {
 export interface Outbound {
   preferences: Record<string, unknown>[];
   telegram: string[];
+  mails: { from: string; to: string[]; subject: string; text: string; html: string }[];
+  mailStatus: number;
   calendar: { method: string; url: string; body: Record<string, unknown> | null }[];
   tokenRequests: number;
   payments: Map<string, MpPayment>;
@@ -149,6 +153,8 @@ export function mockOutbound(): Outbound {
   const out: Outbound = {
     preferences: [],
     telegram: [],
+    mails: [],
+    mailStatus: 200,
     calendar: [],
     tokenRequests: 0,
     payments: new Map(),
@@ -184,6 +190,11 @@ export function mockOutbound(): Outbound {
     if (url.host === 'api.telegram.org') {
       out.telegram.push((JSON.parse(text) as { text: string }).text);
       return json({ ok: true });
+    }
+    if (url.host === 'api.resend.com' && url.pathname === '/emails') {
+      if (req.headers.get('authorization') !== 'Bearer re_prueba') return json({ message: 'bad key' }, 401);
+      out.mails.push(JSON.parse(text) as Outbound['mails'][number]);
+      return out.mailStatus === 200 ? json({ id: 'mail-1' }) : json({ message: 'rechazado' }, out.mailStatus);
     }
     if (url.host === 'oauth2.googleapis.com') {
       out.tokenRequests++;

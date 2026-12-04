@@ -1,10 +1,18 @@
 /**
- * Efectos secundarios de los cambios de estado: avisos de Telegram y Google Calendar.
+ * Efectos secundarios de los cambios de estado: avisos de Telegram, correos al cliente y Google Calendar.
  * Corren después de responder (`waitUntil`) y nunca hacen fallar el flujo del pedido.
  */
-import { formatMXN, type OrderStatus, type Quote, type Settings } from '@cuadrochico/core';
+import {
+  formatMXN,
+  type OrderStatus,
+  type PaymentInstructions,
+  type Quote,
+  type Settings,
+} from '@cuadrochico/core';
 import { calendarEnabled, deleteOrderEvent, upsertOrderEvent } from './calendar';
+import { orderCreatedMail, statusMail } from './customerMail';
 import type { Env } from './env';
+import { type Mail, mailEnabled, sendMail } from './mail';
 import { refundPayment } from './mercadopago';
 import { logEvent, type OrderRow, refundCentsFor } from './orders';
 import { notifyTeam } from './telegram';
@@ -51,13 +59,32 @@ async function removeCalendar(env: Env, code: string): Promise<void> {
 const summary = (r: OrderRow) =>
   `${r.code} · ${r.drinks} bebidas · ${r.customer_name} · ${r.slot_date} ${r.slot_time}`;
 
-export async function onOrderCreated(env: Env, r: OrderRow): Promise<void> {
+/** Manda un correo al cliente y deja constancia en el historial del pedido. Pedidos viejos sin correo se saltan. */
+async function mailCustomer(env: Env, code: string, mail: Mail | null): Promise<void> {
+  if (!mail?.to || !mailEnabled(env)) return;
+  const problem = await sendMail(env, mail);
+  if (problem) console.error('mail', code, problem);
+  await logEvent(env.DB, code, problem ? 'email_error' : 'email_sent', problem ?? mail.subject).catch(
+    () => {},
+  );
+}
+
+export async function onOrderCreated(
+  env: Env,
+  r: OrderRow,
+  settings: Settings,
+  orderUrl: string,
+  payment: PaymentInstructions | null,
+): Promise<void> {
   const method = r.payment_method === 'transfer' ? 'transferencia' : 'Mercado Pago';
   const plan = r.payment_plan === 'full' ? 'liquidar 100 %' : 'anticipo';
-  await notifyTeam(
-    env,
-    `🆕 Pedido nuevo ${summary(r)}\nTotal ${formatMXN(r.total_cents)} · por cobrar ahora ${formatMXN(r.due_now_cents)} (${plan}, ${method}).\nTel. ${r.customer_phone}`,
-  );
+  await Promise.all([
+    notifyTeam(
+      env,
+      `🆕 Pedido nuevo ${summary(r)}\nTotal ${formatMXN(r.total_cents)} · por cobrar ahora ${formatMXN(r.due_now_cents)} (${plan}, ${method}).\nTel. ${r.customer_phone}`,
+    ),
+    mailCustomer(env, r.code, orderCreatedMail(r, settings, orderUrl, payment)),
+  ]);
 }
 
 /** Llamar cuando el admin cambia lo pagado sin cambiar el estado: el saldo del evento del calendario se actualiza. */
@@ -68,6 +95,11 @@ export async function onPaymentUpdated(
   settings: Settings,
 ): Promise<void> {
   if (r.paid_cents !== prevPaidCents && ON_CALENDAR.includes(r.status)) await syncCalendar(env, r, settings);
+}
+
+/** Cron: los pedidos sin pagar que vencieron. Solo se le avisa al cliente (no estaban en el calendario). */
+export async function onExpired(env: Env, rows: OrderRow[], settings: Settings): Promise<void> {
+  await Promise.all(rows.map((r) => mailCustomer(env, r.code, statusMail(r, 'pending_payment', settings))));
 }
 
 /** Llamar después de guardar un cambio de estado de `prev` a `r.status`. */
@@ -92,6 +124,7 @@ export async function onStatusChanged(
   if ((r.status === 'cancelled' || r.status === 'expired') && ON_CALENDAR.includes(prev))
     tasks.push(removeCalendar(env, r.code));
   if (r.status === 'cancelled' && by === 'customer') tasks.push(handleCustomerCancel(env, r, settings));
+  tasks.push(mailCustomer(env, r.code, statusMail(r, prev, settings)));
   await Promise.all(tasks);
 }
 

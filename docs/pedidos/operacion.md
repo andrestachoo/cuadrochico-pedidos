@@ -80,7 +80,25 @@ fallara, el cliente ve un enlace para pedir por chat.
    - `npx wrangler secret put TELEGRAM_CHAT_ID`
 5. **Probar:** haz un pedido de prueba. Debe llegar "🆕 Pedido nuevo" al grupo.
 
-### 4. Google Calendar (entregas con recordatorios a 72 h y 48 h)
+### 4. Correo al cliente (la liga de su pedido)
+
+**Qué hace:** al pedir, el cliente recibe un correo con la liga para ver su pedido, lo que pidió y cómo
+pagar. También recibe un aviso cuando se confirma el pago, cuando está listo, si se cancela o si vence.
+Sin esto, el cliente solo ve la liga en pantalla y, si la pierde, no la puede recuperar.
+
+1. **Dominio:** se necesita un dominio propio (por ejemplo `cuadrochico.mx`). Con `@gmail.com` no se puede.
+2. **Cuenta de Resend:** crea una cuenta en resend.com (gratis hasta 3,000 correos al mes).
+3. **Verificar el dominio:** en Resend, *Domains → Add domain*, y agrega en tu proveedor de DNS los registros
+   que te da (SPF, DKIM). Espera a que diga *Verified*.
+4. **Crear la llave:** *API Keys → Create*, con permiso *Sending access*.
+5. **Cargar los datos:**
+   - `npx wrangler secret put RESEND_API_KEY`
+   - `npx wrangler secret put MAIL_FROM` → por ejemplo `Cuadrochico <pedidos@cuadrochico.mx>`
+   - Opcional: `npx wrangler secret put MAIL_REPLY_TO` → el correo donde quieres recibir las respuestas.
+6. **Probar:** haz un pedido de prueba con tu correo. En el admin, el historial del pedido debe decir
+   `email_sent`; si dice `email_error`, ahí viene el motivo.
+
+### 5. Google Calendar (entregas con recordatorios a 72 h y 48 h)
 
 **Qué hace:** cada pedido pagado aparece en el calendario del equipo a la hora de entrega, y se borra si
 se cancela. Los pasos están en `apps/api/README.md`, sección **Google Calendar**. Al final, cada persona
