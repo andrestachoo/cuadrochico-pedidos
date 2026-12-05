@@ -4,6 +4,7 @@ import { MenuSchema, SettingsSchema } from './schema';
 
 export * from './api';
 export * from './cancellation';
+export * from './inbox';
 export * from './pricing';
 export * from './schedule';
 export * from './schema';

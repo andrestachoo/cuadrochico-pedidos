@@ -4,6 +4,8 @@
  * desde su última consulta (`desde`), así que las borradas se marcan en lugar de borrarse.
  */
 import {
+  type InboxPostResponse,
+  InboxPostSchema,
   isPrepRecipe,
   planImport,
   type TeamActivity,
@@ -17,6 +19,7 @@ import {
   type TeamIngredient,
   type TeamIngredientRow,
   TeamIngredientSchema,
+  type TeamInventoryResponse,
   type TeamOpResult,
   type TeamRecipe,
   type TeamRecipeRow,
@@ -28,6 +31,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { AppEnv } from './env';
 import { syncExcelPrices } from './excel';
+import { notifySoldOut, readEntries, readStock, saveEntries } from './inbox';
 import { type Actor, actorFor } from './staff';
 
 /** La app del equipo vive en GitHub Pages; solo ella puede llamar desde el navegador. */
@@ -442,4 +446,34 @@ team.post('/excel/sincronizar', async (c) => {
   } catch (err) {
     return c.json({ error: 'excel', message: err instanceof Error ? err.message : String(err) }, 502);
   }
+});
+
+// ---------- Buzón e inventario (etapa 2)
+
+team.get('/buzon', async (c) => {
+  const since = c.req.query('desde');
+  const n = since !== undefined && /^\d+$/.test(since) ? Number(since) : null;
+  return c.json(await readEntries(c.env.DB, n));
+});
+
+team.post('/buzon', async (c) => {
+  const parsed = InboxPostSchema.safeParse(await c.req.json().catch(() => undefined));
+  if (!parsed.success)
+    return c.json(
+      {
+        error: 'validation',
+        issues: parsed.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })),
+      },
+      400,
+    );
+  const who = c.get('actor').name;
+  const fresh = await saveEntries(c.env, parsed.data.entries, who);
+  if (fresh.length) c.executionCtx.waitUntil(notifySoldOut(c.env, fresh, who));
+  const body: InboxPostResponse = { saved: parsed.data.entries.map((e) => e.id) };
+  return c.json(body);
+});
+
+team.get('/inventario', async (c) => {
+  const body: TeamInventoryResponse = { stock: await readStock(c.env.DB) };
+  return c.json(body);
 });

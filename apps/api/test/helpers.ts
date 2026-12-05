@@ -137,6 +137,8 @@ export interface Outbound {
   /** CSV de la pestaña App del Excel publicada. */
   excelCsv: string;
   excelStatus: number;
+  /** CSV de respuestas del Google Form del buzón. */
+  inboxCsv: string;
   calendar: { method: string; url: string; body: Record<string, unknown> | null }[];
   tokenRequests: number;
   payments: Map<string, MpPayment>;
@@ -160,6 +162,7 @@ export function mockOutbound(): Outbound {
     mailStatus: 200,
     excelCsv: '',
     excelStatus: 200,
+    inboxCsv: 'Marca temporal,id,tipo,datos\n',
     calendar: [],
     tokenRequests: 0,
     payments: new Map(),
@@ -201,6 +204,8 @@ export function mockOutbound(): Outbound {
       out.mails.push(JSON.parse(text) as Outbound['mails'][number]);
       return out.mailStatus === 200 ? json({ id: 'mail-1' }) : json({ message: 'rechazado' }, out.mailStatus);
     }
+    if (url.host === 'docs.google.com' && url.pathname.includes('/buzon/'))
+      return new Response(out.inboxCsv, { headers: { 'content-type': 'text/csv' } });
     if (url.host === 'docs.google.com' && url.pathname.endsWith('/pub'))
       return new Response(out.excelCsv, { status: out.excelStatus, headers: { 'content-type': 'text/csv' } });
     if (url.host === 'oauth2.googleapis.com') {

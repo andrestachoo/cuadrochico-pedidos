@@ -2,6 +2,7 @@ import { alertError } from './alerts';
 import { app, expireOverdue } from './app';
 import type { Env } from './env';
 import { syncExcelPrices } from './excel';
+import { importFormEntries } from './inbox';
 
 export default {
   fetch: app.fetch,
@@ -22,6 +23,15 @@ export default {
         async (err) => {
           console.error('excel', err);
           await alertError(env, 'lectura del Excel de precios', err);
+        },
+      ),
+    );
+    ctx.waitUntil(
+      importFormEntries(env).then(
+        () => undefined,
+        async (err) => {
+          console.error('buzon', err);
+          await alertError(env, 'lectura del buzón del Google Form', err);
         },
       ),
     );

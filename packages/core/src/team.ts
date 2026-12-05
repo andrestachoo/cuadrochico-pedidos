@@ -311,7 +311,7 @@ export interface TeamImportResponse {
 export interface TeamActivity {
   at: string;
   actor: string;
-  kind: 'ingredient' | 'recipe' | 'params' | 'excel';
+  kind: 'ingredient' | 'recipe' | 'params' | 'excel' | 'inventory' | 'shift' | 'schedule';
   item: string;
   action: string;
   detail: string;
