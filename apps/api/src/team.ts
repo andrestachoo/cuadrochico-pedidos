@@ -3,6 +3,7 @@
  * Cada cambio queda con quién lo hizo y cuándo (team_activity). Los celulares piden solo lo que cambió
  * desde su última consulta (`desde`), así que las borradas se marcan en lugar de borrarse.
  */
+
 import {
   type InboxPostResponse,
   InboxPostSchema,
@@ -29,6 +30,7 @@ import {
 } from '@cuadrochico/core';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { readCatalog, syncCatalog } from './catalog';
 import type { AppEnv } from './env';
 import { syncExcelPrices } from './excel';
 import { notifySoldOut, readEntries, readStock, saveEntries } from './inbox';
@@ -446,6 +448,24 @@ team.post('/excel/sincronizar', async (c) => {
   } catch (err) {
     return c.json({ error: 'excel', message: err instanceof Error ? err.message : String(err) }, 502);
   }
+});
+
+// ---------- Catálogo leído por el servidor (etapa 3)
+
+/** Todas las pestañas del catálogo. La primera vez (tabla vacía) las lee en ese momento. */
+team.get('/catalogo', async (c) => {
+  let body = await readCatalog(c.env.DB);
+  if (!Object.keys(body.tabs).length) {
+    await syncCatalog(c.env);
+    body = await readCatalog(c.env.DB);
+  }
+  return c.json(body);
+});
+
+/** Un gerente puede forzar la lectura del catálogo sin esperar al cron (p. ej. después de editar la hoja). */
+team.post('/catalogo/sincronizar', async (c) => {
+  if (c.get('actor').role !== 'manager') return c.json({ error: 'forbidden' }, 403);
+  return c.json(await syncCatalog(c.env));
 });
 
 // ---------- Buzón e inventario (etapa 2)
