@@ -20,8 +20,11 @@
       "migrations_dir": "migrations"
     }
   ],
-  // No son secretos: el CSV de respuestas del buzón ya es público (lo lee la app del equipo).
+  // No son secretos: el CSV de respuestas del buzón ya es público (lo lee la app del equipo) y el
+  // remitente de los correos lo ve cualquier cliente. Van aquí y no en el panel de Cloudflare, porque
+  // cada publicación borra las variables de texto que no estén en este archivo.
   "vars": {
+    "MAIL_FROM": "Cuadrochico <cuadrochicocafe@gmail.com>",
     "TEAM_INBOX_FORM_CSV_URL": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTZvLnwScq_XwswZov0mubidTnB9Z4FFwN_etMaIYWIkUhrXfAu-RWQRxmbGdN1hSJ7-J4K3slpkjq/pub?output=csv"
   },
   // Cada 15 minutos: pedidos vencidos, recordatorios, Excel, buzón y catálogo del equipo.
