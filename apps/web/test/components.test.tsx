@@ -557,6 +557,12 @@ describe('comprobante de transferencia', () => {
     expect(document.querySelector('input[type=file]')).toBeNull();
   });
 
+  it('la dirección de entrega es liga a Google Maps', () => {
+    render(<OrderView settings={settings} order={pending()} payment={transferPayment} onCancel={vi.fn()} />);
+    const a = screen.getByRole('link', { name: settings.fulfillment.pickup.address });
+    expect(a.getAttribute('href')).toMatch(/^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Av\./);
+  });
+
   it('con comprobante ya subido dice que se está revisando', () => {
     const o = {
       ...pending(),
