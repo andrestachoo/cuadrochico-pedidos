@@ -15,7 +15,8 @@
     "sat": [["09:00", "20:00"]],
     "sun": [["09:00", "20:00"]]
   },
-  "closedDates": ["2026-12-25", "2027-01-01"],
+  "closedDates": [],
+  "closeOnHolidays": true,
   "discountTiers": [
     { "minDrinks": 6, "percent": 5 },
     { "minDrinks": 12, "percent": 10 },

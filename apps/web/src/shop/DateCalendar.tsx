@@ -1,4 +1,4 @@
-import type { DayAvailability } from '@cuadrochico/core';
+import { type DayAvailability, holidayOn } from '@cuadrochico/core';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { formatLocalDate } from '../lib';
@@ -82,7 +82,11 @@ export function DateCalendar({ days, picked, onPick, note }: Props) {
               </span>
             );
           return (
-            <label key={date} class={d.problem ? 'cal-day off' : 'cal-day'}>
+            <label
+              key={date}
+              class={d.problem ? 'cal-day off' : 'cal-day'}
+              title={d.problem === 'holiday' ? `Feriado: ${holidayOn(date)}` : undefined}
+            >
               <input
                 type="radio"
                 name="date"
@@ -92,7 +96,10 @@ export function DateCalendar({ days, picked, onPick, note }: Props) {
                 onChange={() => onPick(date)}
               />
               <span aria-hidden="true">{n}</span>
-              <span class="sr-only">{formatLocalDate(date)}</span>
+              <span class="sr-only">
+                {formatLocalDate(date)}
+                {d.problem === 'holiday' ? ` (feriado: ${holidayOn(date)})` : ''}
+              </span>
             </label>
           );
         })}

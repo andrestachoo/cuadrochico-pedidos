@@ -129,7 +129,10 @@ export const SettingsSchema = z
       .default(null),
     /** Ventanas de entrega por día de la semana. La última entrega empieza `slotMinutes` antes del cierre. */
     hours: z.record(Weekday, z.array(Window)),
+    /** Fechas sin entregas, además de los feriados. */
     closedDates: z.array(isoDate).default([]),
+    /** Cerrar los feriados oficiales de México (ver holidays.ts). */
+    closeOnHolidays: z.boolean().default(true),
     discountTiers: z.array(DiscountTierSchema),
     /** Porcentaje del anticipo cuando el cliente elige `paymentPlan: 'deposit'`. */
     depositPercent: z.number().min(0).max(100),

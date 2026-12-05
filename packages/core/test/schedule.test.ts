@@ -87,7 +87,7 @@ describe('checkSlot', () => {
     expect(checkSlot('2026-11-30', '10:00', 12, now, settings)).toBeNull();
     expect(checkSlot('2026-11-30', '10:15', 12, now, settings)).toBe('invalid_slot');
     expect(checkSlot('2026-11-30', '21:00', 12, now, settings)).toBe('invalid_slot');
-    expect(checkSlot('2026-12-25', '10:00', 12, now, settings)).toBe('closed');
+    expect(checkSlot('2026-12-25', '10:00', 12, now, settings)).toBe('holiday');
     expect(checkSlot('2026-11-28', '10:00', 12, now, settings)).toBe('too_soon');
     const conLimite: Settings = { ...structuredClone(defaultSettings), capacity: limited };
     expect(checkSlot('2026-12-07', '10:00', 49, now, conLimite)).toBe('slot_full');

@@ -1,3 +1,4 @@
+import { holidayOn } from './holidays';
 import type { Settings, Weekday } from './schema';
 
 /*
@@ -78,9 +79,11 @@ const toMin = (hhmm: string) => {
 };
 const fromMin = (n: number) => `${pad(Math.floor(n / 60))}:${pad(n % 60)}`;
 
+const isHolidayClosed = (date: string, settings: Settings) => settings.closeOnHolidays && !!holidayOn(date);
+
 /** Horarios de entrega posibles de un día según las ventanas de atención, sin considerar ocupación. */
 export function slotsFor(date: string, settings: Settings): string[] {
-  if (settings.closedDates.includes(date)) return [];
+  if (settings.closedDates.includes(date) || isHolidayClosed(date, settings)) return [];
   const windows = settings.hours[weekdayOf(date)] ?? [];
   const out: string[] = [];
   for (const [open, close] of windows)
@@ -97,7 +100,14 @@ export interface Booked {
 
 export const NO_BOOKINGS: Booked = { perSlot: {}, perDay: 0 };
 
-export type SlotProblem = 'invalid_slot' | 'closed' | 'too_soon' | 'too_far' | 'slot_full' | 'day_full';
+export type SlotProblem =
+  | 'invalid_slot'
+  | 'closed'
+  | 'holiday'
+  | 'too_soon'
+  | 'too_far'
+  | 'slot_full'
+  | 'day_full';
 
 export interface SlotInfo {
   time: string;
@@ -141,6 +151,7 @@ export function dayAvailability(
   drinks = 0,
 ): DayAvailability {
   if (date > lastDate(now, settings)) return { date, slots: [], problem: 'too_far' };
+  if (isHolidayClosed(date, settings)) return { date, slots: [], problem: 'holiday' };
   const times = slotsFor(date, settings);
   if (!times.length) return { date, slots: [], problem: 'closed' };
 
@@ -178,7 +189,7 @@ export function checkSlot(
   booked: Booked = NO_BOOKINGS,
 ): SlotProblem | null {
   const day = dayAvailability(date, now, settings, booked, drinks);
-  if (day.problem === 'too_far' || day.problem === 'closed') return day.problem;
+  if (day.problem === 'too_far' || day.problem === 'closed' || day.problem === 'holiday') return day.problem;
   const slot = day.slots.find((s) => s.time === time);
   if (!slot) return 'invalid_slot';
   return slot.available ? null : (slot.problem ?? 'invalid_slot');
@@ -216,6 +227,8 @@ export function slotProblemMessage(p: SlotProblem, settings: Settings, drinks = 
       return 'Ese horario no existe. Elige otro de la lista.';
     case 'closed':
       return 'Ese día no hacemos entregas. Elige otra fecha.';
+    case 'holiday':
+      return 'Los días feriados no hacemos entregas. Elige otra fecha.';
     case 'too_soon':
       return leadTimeMessage(drinks, settings);
     case 'too_far':
