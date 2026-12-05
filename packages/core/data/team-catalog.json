@@ -1,0 +1,13 @@
+{
+  "base": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTyhObJMNCcGhSSHNJni8nruW-LCnKA5zNx7YR8pSKl2JWqDD0tl7ovivnoJZksnQ/pub",
+  "tabs": [
+    { "key": "insumos", "gid": "1648174302", "header": "Insumo", "minRows": 6 },
+    { "key": "preparaciones", "gid": "763189205", "header": "Preparación", "minRows": 1 },
+    { "key": "tareas", "gid": "532674566", "header": "Momento", "minRows": 1 },
+    { "key": "relevo", "gid": "846395706", "header": "Campo", "minRows": 1 },
+    { "key": "horario", "gid": "724167521", "header": "Apodo", "minRows": 1 },
+    { "key": "parametros", "gid": "751367511", "header": "Parámetro", "minRows": 2 },
+    { "key": "costos", "gid": "2126637078", "header": "Ingrediente", "minRows": 1 },
+    { "key": "temporada", "gid": "764265891", "header": "Ingrediente", "minRows": 0 }
+  ]
+}
