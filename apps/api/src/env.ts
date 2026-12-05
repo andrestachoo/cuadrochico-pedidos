@@ -16,7 +16,14 @@ export interface Env {
   TRANSFER_CLABE?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
-  /** Correos al cliente con Resend. MAIL_FROM: remitente de un dominio verificado, p. ej. "Cuadrochico <pedidos@dominio.mx>". */
+  /**
+   * Correos al cliente. Con los tres GMAIL_* se mandan desde la cuenta de Gmail que dio el permiso (gratis,
+   * mientras no haya dominio); si no, con Resend (RESEND_API_KEY + MAIL_FROM de un dominio verificado).
+   * MAIL_FROM: remitente, p. ej. "Cuadrochico <cuadrochicocafe@gmail.com>" o "Cuadrochico <pedidos@dominio.mx>".
+   */
+  GMAIL_CLIENT_ID?: string;
+  GMAIL_CLIENT_SECRET?: string;
+  GMAIL_REFRESH_TOKEN?: string;
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
   /** Opcional: a dónde llegan las respuestas del cliente. */

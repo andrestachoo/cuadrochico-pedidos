@@ -20,7 +20,12 @@ TRANSFER_CLABE=000000000000000000
 TELEGRAM_BOT_TOKEN=000000000:token-del-bot
 TELEGRAM_CHAT_ID=-1000000000000
 
-# Correos al cliente con Resend (la liga de su pedido). MAIL_FROM debe ser de un dominio verificado en Resend.
+# Correos al cliente (la liga de su pedido). Ver docs/pedidos/operacion.md, sección 4.
+# Opción gratis, desde Gmail: los tres GMAIL_* (si están, se usa Gmail aunque también haya Resend).
+# GMAIL_CLIENT_ID=0000-xxxx.apps.googleusercontent.com
+# GMAIL_CLIENT_SECRET=GOCSPX-xxxx
+# GMAIL_REFRESH_TOKEN=1//xxxx
+# Con dominio propio: Resend. MAIL_FROM debe ser de un dominio verificado en Resend.
 RESEND_API_KEY=re_0000000000000000000000000000
 MAIL_FROM=Cuadrochico <pedidos@tu-dominio.mx>
 # MAIL_REPLY_TO=hola@tu-dominio.mx
