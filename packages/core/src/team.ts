@@ -173,15 +173,46 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** "$1,234.50", "1234,5", " 390 " → número. Vacío o texto → null. */
-export function parseAmount(s: string): number | null {
-  let t = s.replace(/[$\s]/g, '');
+export type DecimalMark = '.' | ',';
+
+/**
+ * Texto de una celda → número. Vacío o texto (`#REF!`, `$ -`) → null.
+ * `decimal`: el separador decimal de la hoja. En México puede ser «.» ($1,234.50) o, si la hoja está en
+ * configuración regional de España, «,» ($1.234,50). Sin él, se adivina por la forma del número.
+ */
+export function parseAmount(s: string, decimal?: DecimalMark): number | null {
+  let t = s.replace(/[$\s\u00a0]/g, '');
   if (!t) return null;
-  if (t.includes(',') && t.includes('.')) t = t.replace(/,/g, '');
-  else if (/^\d{1,3}(,\d{3})+$/.test(t)) t = t.replace(/,/g, '');
-  else t = t.replace(',', '.');
+  const mark: DecimalMark =
+    decimal ??
+    (t.includes(',') && t.includes('.')
+      ? t.lastIndexOf(',') > t.lastIndexOf('.')
+        ? ','
+        : '.'
+      : /^-?\d{1,3}(,\d{3})+$/.test(t)
+        ? '.'
+        : t.includes(',')
+          ? ','
+          : '.');
+  const thousands = mark === ',' ? '.' : ',';
+  if (t.includes(thousands) && !new RegExp(`^-?\\d{1,3}(\\${thousands}\\d{3})+(\\${mark}\\d+)?$`).test(t))
+    return null;
+  t = t.split(thousands).join('');
+  if (mark === ',') t = t.replace(',', '.');
   if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
   return Number(t);
+}
+
+/** ¿La hoja usa coma decimal? Se decide con todas las celdas de una columna, no celda por celda. */
+export function detectDecimalMark(cells: string[]): DecimalMark {
+  let comma = 0;
+  let dot = 0;
+  for (const c of cells) {
+    const t = c.replace(/[$\s\u00a0]/g, '');
+    if (/\.\d{3},\d+$/.test(t) || /^-?\d+,\d{1,2}$/.test(t)) comma++;
+    else if (/,\d{3}\.\d+$/.test(t) || /^-?\d+\.\d{1,2}$/.test(t)) dot++;
+  }
+  return comma > dot ? ',' : '.';
 }
 
 export interface ExcelPrices {
@@ -204,12 +235,14 @@ export function parseExcelPrices(csv: string): ExcelPrices {
   const rows: TeamIngredient[] = [];
   const problems: ExcelPrices['problems'] = [];
   const seen = new Set<string>();
-  all.slice(1).forEach((cells, i) => {
+  const body = all.slice(1);
+  const mark = detectDecimalMark(body.flatMap((c) => [c[1] ?? '', c[2] ?? '']));
+  body.forEach((cells, i) => {
     const [n = '', p = '', q = '', u = '', s = ''] = cells.map((c) => c.trim());
     if (!n && !p && !q) return;
     const line = i + 2;
-    const price = parseAmount(p);
-    const qty = parseAmount(q);
+    const price = parseAmount(p, mark);
+    const qty = parseAmount(q, mark);
     const r = TeamIngredientSchema.safeParse({
       name: n,
       price: price ?? -1,
