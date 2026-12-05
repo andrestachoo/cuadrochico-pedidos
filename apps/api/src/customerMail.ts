@@ -7,6 +7,7 @@ import {
   formatMXN,
   type OrderStatus,
   type PaymentInstructions,
+  proofChannels,
   type Quote,
   type Settings,
   transferNextSteps,
@@ -126,6 +127,7 @@ export function orderCreatedMail(
       deadline: formatInstant(r.expires_at ?? r.created_at, settings.timezone),
     });
     blocks.push({ text: `Qué sigue:\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` });
+    blocks.push(...proofButtons(settings, r.code));
   } else if (payment?.method === 'mercadopago')
     blocks.push({
       text: `Si no terminaste de pagar, puedes pagar ${formatMXN(payment.amountCents)} desde la liga de abajo.`,
@@ -137,6 +139,11 @@ export function orderCreatedMail(
     },
   );
   return { to: r.customer_email, subject: `Tu pedido ${r.code} en Cuadrochico`, ...render(settings, blocks) };
+}
+
+/** Botones para mandar el comprobante (chat de Instagram y correo con el código ya escrito). */
+function proofButtons(settings: Settings, code: string): Block[] {
+  return proofChannels(settings, code).map((c) => ({ button: c.label, url: c.url }));
 }
 
 /** Recordatorio: el pedido por transferencia está por vencer y aún no llega el comprobante. */
@@ -152,8 +159,9 @@ export function proofReminderMail(r: OrderRow, settings: Settings): Mail {
       text: `Aún no recibimos el comprobante de tu transferencia de ${formatMXN(r.due_now_cents)} para el pedido ${r.code}. Tu pedido queda aceptado cuando lo revisemos.`,
     },
     {
-      text: `Si ya transferiste, súbelo en la página de tu pedido${where.length ? ` o mándalo ${where.join(' o ')}` : ''} antes del ${deadline}. Si no llega a tiempo, el pedido vence y se libera el horario.`,
+      text: `Si ya transferiste, mándanos una captura del comprobante ${where.length ? where.join(' o ') : 'respondiendo este correo'} antes del ${deadline}. Si no llega a tiempo, el pedido vence y se libera el horario.`,
     },
+    ...proofButtons(settings, r.code),
     { text: SEE_FIRST(r.code) },
   ];
   return {

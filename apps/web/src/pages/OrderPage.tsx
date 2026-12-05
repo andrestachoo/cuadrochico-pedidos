@@ -5,6 +5,7 @@ import {
   type OrderResponse,
   type PaymentInstructions,
   type PublicOrder,
+  proofChannels,
   type Settings,
   transferNextSteps,
 } from '@cuadrochico/core';
@@ -15,7 +16,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CopyButton } from '../components/CopyButton';
 import { Lines } from '../components/Lines';
 import { contactLink, formatInstant, formatLocalDate, STATUS_LABEL } from '../lib';
-import { prepareProof } from '../order/proofFile';
 
 export function OrderPage({ settings, code, token }: { settings: Settings; code: string; token: string }) {
   const [state, setState] = useState<
@@ -47,24 +47,8 @@ export function OrderPage({ settings, code, token }: { settings: Settings; code:
     }
   };
 
-  const uploadProof = async (file: File): Promise<string | null> => {
-    try {
-      const data = await api.uploadProof(code, token, await prepareProof(file));
-      setState({ status: 'ready', data });
-      return null;
-    } catch (e) {
-      return e instanceof Error && !('body' in e) ? e.message : apiErrorMessage(toApiError(e));
-    }
-  };
-
   return (
-    <OrderView
-      settings={settings}
-      order={state.data.order}
-      payment={state.data.payment}
-      onCancel={cancel}
-      onUploadProof={uploadProof}
-    />
+    <OrderView settings={settings} order={state.data.order} payment={state.data.payment} onCancel={cancel} />
   );
 }
 
@@ -112,7 +96,6 @@ interface ViewProps {
   payment: PaymentInstructions | null;
   onCancel: () => Promise<ApiError | null>;
   /** Sube el comprobante de transferencia; regresa el mensaje de error o null. */
-  onUploadProof?: (file: File) => Promise<string | null>;
 }
 
 /** Pasos a seguir de una transferencia y subida del comprobante. */
@@ -120,90 +103,54 @@ function ProofSection({
   settings,
   order,
   amountCents,
-  onUpload,
 }: {
   settings: Settings;
   order: PublicOrder;
   amountCents: number;
-  onUpload?: (file: File) => Promise<string | null>;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [replacing, setReplacing] = useState(false);
   if (!order.proof) return null;
-  const deadline = formatInstant(order.proof.deadline, settings.timezone);
   const uploaded = order.proof.uploadedAt;
-  const steps = transferNextSteps(settings, { code: order.code, amount: formatMXN(amountCents), deadline });
-
-  const pick = async (e: Event) => {
-    const input = e.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file || !onUpload) return;
-    setBusy(true);
-    setError(null);
-    const err = await onUpload(file);
-    setBusy(false);
-    setError(err);
-    if (!err) setReplacing(false);
-    input.value = '';
-  };
-
-  return (
-    <div class="proof-upload">
-      {uploaded ? (
+  if (uploaded)
+    return (
+      <div class="proof-upload">
         <p class="proof-ok" role="status">
           <strong>Recibimos tu comprobante</strong> el {formatInstant(uploaded, settings.timezone)}. Lo
           estamos revisando; te avisamos por correo cuando tu pedido quede aceptado.
         </p>
-      ) : (
-        <>
-          <h4>Qué sigue</h4>
-          <ol class="steps">
-            {steps.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ol>
-        </>
-      )}
-      {onUpload && (!uploaded || replacing) && (
-        <>
-          <p class="proof-title">
-            <strong>{uploaded ? 'Sube el comprobante correcto' : 'Sube tu comprobante'}</strong>
-            <span class="muted small"> · foto, captura de pantalla o PDF</span>
-          </p>
-          {/* El input nativo dice «Choose File» en algunos teléfonos: se oculta y se usa un botón propio.
-              Sin `accept` a propósito: en Chrome para Mac el filtro dejaba el botón «Cargar» desactivado
-              aunque el PDF estuviera elegido. El tipo y el tamaño se revisan al elegir (prepareProof). */}
-          <input
-            id="proof-file"
-            class="sr-only proof-input"
-            type="file"
-            disabled={busy}
-            onChange={pick}
-            aria-label={`${uploaded ? 'Sube el comprobante correcto' : 'Sube tu comprobante'} (foto, captura de pantalla o PDF)`}
-            aria-describedby={error ? 'proof-error' : undefined}
-          />
-          <label for="proof-file" class={`btn primary proof-btn${busy ? ' is-busy' : ''}`} aria-hidden="true">
-            {busy ? 'Subiendo…' : '📎 Elegir foto o PDF'}
-          </label>
-        </>
-      )}
-      {onUpload && uploaded && !replacing && (
-        <button type="button" class="btn link" onClick={() => setReplacing(true)}>
-          ¿Te equivocaste de archivo? Sube otro
-        </button>
-      )}
-      {busy && <p aria-live="polite">Subiendo tu comprobante…</p>}
-      {error && (
-        <p id="proof-error" class="error" role="alert">
-          {error}
-        </p>
+      </div>
+    );
+  const deadline = formatInstant(order.proof.deadline, settings.timezone);
+  const steps = transferNextSteps(settings, { code: order.code, amount: formatMXN(amountCents), deadline });
+  const channels = proofChannels(settings, order.code);
+  return (
+    <div class="proof-upload">
+      <h4>Qué sigue</h4>
+      <ol class="steps">
+        {steps.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      {channels.length > 0 && (
+        <div class="proof-send">
+          {channels.map((c) => (
+            <a
+              key={c.kind}
+              class={c.kind === 'instagram' ? 'btn primary' : 'btn'}
+              href={c.url}
+              target={c.kind === 'instagram' ? '_blank' : undefined}
+              rel={c.kind === 'instagram' ? 'noopener noreferrer' : undefined}
+            >
+              {c.kind === 'instagram' ? '📸 ' : '✉️ '}
+              {c.label}
+            </a>
+          ))}
+        </div>
       )}
     </div>
   );
 }
 
-export function OrderView({ settings, order, payment, onCancel, onUploadProof }: ViewProps) {
+export function OrderView({ settings, order, payment, onCancel }: ViewProps) {
   const [dialog, setDialog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -276,12 +223,7 @@ export function OrderView({ settings, order, payment, onCancel, onUploadProof }:
             </a>
           )}
           {payment.method === 'transfer' ? (
-            <ProofSection
-              settings={settings}
-              order={order}
-              amountCents={payment.amountCents}
-              onUpload={onUploadProof}
-            />
+            <ProofSection settings={settings} order={order} amountCents={payment.amountCents} />
           ) : (
             order.expiresAt && (
               <p>Apartamos tu horario hasta el {formatInstant(order.expiresAt, settings.timezone)}.</p>

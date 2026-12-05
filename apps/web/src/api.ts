@@ -132,12 +132,6 @@ export const api = {
   order: (code: string, token: string) =>
     request<OrderResponse>(`/api/orders/${enc(code)}${q({ t: token })}`),
   /** Sube el comprobante tal cual (Blob con su tipo: image/jpeg, image/png, image/webp o application/pdf). */
-  uploadProof: (code: string, token: string, file: Blob) =>
-    request<OrderResponse>(`/api/orders/${enc(code)}/comprobante${q({ t: token })}`, {
-      method: 'POST',
-      headers: { 'Content-Type': file.type },
-      body: file,
-    }),
   cancelOrder: (code: string, token: string) =>
     request<OrderResponse>(`/api/orders/${enc(code)}/cancel${q({ t: token })}`, { method: 'POST' }),
 };

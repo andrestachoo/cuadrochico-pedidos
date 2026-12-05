@@ -369,26 +369,11 @@ input[aria-invalid="true"] {
   line-height: 1.45;
 }
 
-.proof-title {
-  margin: 0.75rem 0 0.4rem;
-}
-
-.proof-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0.25rem 0 0.5rem;
-  cursor: pointer;
-}
-
-.proof-btn.is-busy {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-.proof-input:focus-visible + .proof-btn {
-  outline: 3px solid var(--blue);
-  outline-offset: 2px;
+.proof-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.25rem;
 }
 
 .proof-ok {

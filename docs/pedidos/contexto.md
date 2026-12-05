@@ -45,8 +45,11 @@ Sin investigación directa con clientes todavía **[SUPUESTO]**. Antes de invert
     web no ofrece transferencia para entregas a menos de 74 h (72 h + 2 h para pagar); ahí queda Mercado Pago.
   - El horario se aparta `unpaidHoldHours` (12 h) o hasta el límite de 72 h, lo que pase primero. Si no llega el
     comprobante, el pedido vence solo.
-  - El cliente lo sube en la página de su pedido (foto, captura o PDF; la web reduce las fotos) o lo manda por
-    Instagram o al correo de Cuadrochico. Al subirlo, el pedido ya no vence mientras se revisa.
+  - El cliente lo manda por **Instagram** (botón al chat de @cuadrochicocafe) o por **correo** (botón con el asunto
+    y el código ya escritos), desde la página del pedido y desde los correos (`proofChannels`). Ya no se sube en
+    la página: en algunas Mac el selector de archivos no dejaba cargar. El equipo lo revisa ahí y marca el pago
+    en el admin; el pedido vence solo si nadie lo marca antes del apartado. El endpoint de subida sigue en el
+    API por si se vuelve a usar.
   - Después de pedir, la página, el correo y la pantalla del pedido dicen los pasos a seguir (`transferNextSteps`).
 - **Cancelación:**
   - Se puede cancelar desde la página del pedido hasta 72 h antes de la hora de entrega.
