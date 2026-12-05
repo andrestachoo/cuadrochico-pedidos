@@ -34,14 +34,23 @@ Finanzas del Drive siguen siendo la fuente de los precios.
   Cada insumo y receta dice quién lo cambió y cuándo; *Cambios recientes del equipo* muestra la bitácora.
 - **Excel** (`apps/api/src/excel.ts`): ver [excel.md](excel.md).
 
-## Etapa 2 · Inventario en vivo y actividad del equipo
+## Etapa 2 · Inventario en vivo y actividad del equipo (hecha)
 
-- Conteos de inventario, agotados, peticiones y fin de temporada van a la API en vez del Google Form/Apps
-  Script: tablas `team_counts` (un conteo por barista y turno) y `team_stock` (último conteo por insumo).
-- Un gerente ve el último conteo de cada barista, con hora y diferencias contra el anterior.
-- Pantalla *Actividad* con todo lo que pasa (precios, recetas, conteos, agotados), filtrable por persona.
-- Avisos a Telegram cuando algo se agota o un conteo sale muy distinto del anterior.
-- Migración: mientras tanto el Apps Script sigue funcionando; se apaga cuando la API tenga una semana sin fallas.
+- **Buzón** (`migrations/0004_team_inbox.sql`, `apps/api/src/inbox.ts`): conteos, agotados, extras, avisos,
+  cierres de turno, peticiones de horario y temporada van a `team_entries` en vez de solo al Google Form.
+  Mismo formato `{id, tipo, datos}` que ya usaba la app; el id lo pone el celular y evita duplicados.
+  - `POST /api/equipo/buzon` guarda; `GET /api/equipo/buzon?desde=<n>` trae solo lo nuevo.
+  - La app sigue mandando una copia al Form y el cron importa del Form lo que no llegó por la API (celulares
+    con la versión anterior o sin señal con el servidor). Cuando todos tengan la versión 43, se puede apagar.
+- **Inventario:** el conteo ahora lleva las cantidades (`datos.it`). El servidor guarda lo último de cada
+  insumo/preparación por área en `team_stock` (`GET /api/equipo/inventario`); Compras usa el conteo más
+  reciente de todo el equipo, no solo el de ese teléfono.
+- **Pestaña Equipo** (gerentes, en Inventario): último conteo por área con quién y cuándo, conteos anteriores,
+  y *Ver* muestra lo que se contó con sus unidades y qué hay que comprar. Abajo, la actividad del equipo
+  (precios, recetas, conteos, agotados, avisos, turnos), filtrable por persona.
+- **Telegram:** cuando alguien marca algo agotado desde la app, llega al chat del equipo.
+- **Reglas** (`packages/core/src/inbox.ts`, con pruebas): validación de entradas, cantidades del conteo,
+  texto de la actividad y lectura del CSV del Form.
 
 ## Etapa 3 · Catálogo leído por el servidor
 

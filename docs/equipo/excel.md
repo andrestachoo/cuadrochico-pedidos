@@ -17,6 +17,8 @@ Excel, la app lo tiene en 15 minutos o menos. No hay que copiar nada a mano.
 - Si un Excel no responde, no se cambia nada: mejor precios de hace 15 minutos que precios a medias.
 
 Unidades válidas: `g`, `kg`, `ml`, `l`, `pza` (también entiende `gr`, `litros`, `pz`, etc.).
+Los montos pueden venir como `$1,234.50` o como `$1.234,50` (configuración regional de España): la app
+detecta cuál usa cada Excel viendo toda la columna.
 
 Quedan fuera a propósito: Concentrado de Jamaica, Cinnamon Banana, Strawberry/Blueberry y Chocolate se
 costean desde su receta en la app (con el precio de sus ingredientes). La comida de Finanzas CC
