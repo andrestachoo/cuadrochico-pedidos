@@ -6,6 +6,7 @@ import { TeamCatalogConfigSchema } from './teamCatalog';
 
 export * from './api';
 export * from './cancellation';
+export * from './holidays';
 export * from './inbox';
 export * from './pricing';
 export * from './proof';

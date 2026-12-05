@@ -147,6 +147,16 @@ debe poner sus notificaciones del calendario del equipo en 72 h y 48 h.
 
 ## Día a día
 
+### Días sin entregas
+
+- Los **feriados oficiales de México** (Ley Federal del Trabajo) se cierran solos, cada año: 1 de enero, primer
+  lunes de febrero, tercer lunes de marzo, 1 de mayo, 16 de septiembre, tercer lunes de noviembre, 25 de
+  diciembre y el 1 de octubre cuando cambia la presidencia. En el calendario salen deshabilitados.
+- Para cerrar otro día (vacaciones, Jueves o Viernes Santo, 12 de diciembre…), agrégalo a `closedDates` en
+  `packages/core/data/settings.json`, por ejemplo `"closedDates": ["2027-03-25", "2027-03-26"]`.
+- Para abrir en feriados, cambia `closeOnHolidays` a `false` en ese mismo archivo.
+- Los pedidos que ya existían para un día que se cierra no se cancelan solos: revisa el admin.
+
 ### Resumen diario y avisos
 
 - Todos los días a las 7:31 llega al Telegram del equipo el **resumen del día**: pedidos de hoy y mañana por
