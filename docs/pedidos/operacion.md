@@ -126,6 +126,16 @@ Se manda desde `cuadrochicocafe@gmail.com`, hasta unos 500 correos al día. Todo
 
 Para quitarle el permiso a la app: myaccount.google.com/permissions con la cuenta de Cuadrochico.
 
+#### Cómo se ven los correos
+
+- Llevan el logo, un recuadro con el pedido (código, fecha y dirección con liga a Google Maps) y las redes en
+  el pie. El logo se sirve desde `apps/web/public/email/` (PNG: los correos no muestran SVG).
+- **Todos** traen el botón **Ver mi pedido**. La liga se arma con `ADMIN_TOKEN`: si algún día cambias ese
+  secreto, las ligas ya enviadas siguen sirviendo, pero los correos nuevos de pedidos anteriores dirán «abre la
+  liga del primer correo» en lugar del botón.
+- `PUBLIC_URL` en `apps/api/wrangler.jsonc` es la dirección del sitio (para el logo y las ligas del cron). Si
+  un día hay dominio propio, cámbiala ahí.
+
 #### 4b. Con Resend (cuando haya dominio propio)
 
 1. **Dominio:** se necesita un dominio propio (por ejemplo `cuadrochico.mx`). Con `@gmail.com` no se puede.

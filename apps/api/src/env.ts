@@ -34,6 +34,8 @@ export interface Env {
   /** Respuestas del Google Form del buzón (CSV publicado). Mientras haya celulares con la versión anterior, el cron las importa. */
   TEAM_INBOX_FORM_CSV_URL?: string;
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
+  /** Dirección pública del sitio (wrangler.jsonc). Para las ligas y el logo de los correos que manda el cron. */
+  PUBLIC_URL?: string;
   GOOGLE_CALENDAR_ID?: string;
 }
 

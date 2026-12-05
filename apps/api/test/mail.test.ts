@@ -83,12 +83,32 @@ describe('correo al cliente', () => {
       `Tu pedido ${code} está listo`,
       `Pedido ${code} cancelado`,
     ]);
-    // Los avisos no llevan el token: remiten al primer correo.
+    // Todos los avisos traen el botón «Ver mi pedido», con la misma liga que el primer correo.
+    const link = `https://pedidos.test/pedido/${code}?t=${created.accessToken}`;
     for (const m of out.mails.slice(1)) {
-      expect(m.text).not.toContain(created.accessToken);
-      expect(m.text).toContain(`«Tu pedido ${code} en Cuadrochico»`);
+      expect(m.html).toContain(`href="${link}"`);
+      expect(m.html).toContain('Ver mi pedido');
     }
     expect(out.mails[1]?.text).toContain('Te falta pagar');
+    // La dirección es liga a Google Maps y el encabezado lleva el logo.
+    expect(out.mails[2]?.html).toContain(
+      'https://www.google.com/maps/search/?api=1&amp;query=Av.%20Fundadores',
+    );
+    expect(out.mails[2]?.html).toContain('Cómo llegar');
+    expect(out.mails[1]?.html).toContain('/email/logo.png');
+  });
+
+  it('a pedidos de antes de las ligas recuperables les dice dónde está su liga', async () => {
+    const created = await create();
+    const code = created.order.code;
+    await env.DB.prepare("UPDATE orders SET token_hash = 'otro' WHERE code = ?").bind(code).run();
+    await admin(`/api/admin/orders/${code}`, {
+      method: 'PATCH',
+      json: { status: 'confirmed', paidCents: created.payment.amountCents },
+    });
+    const m = out.mails.at(-1);
+    expect(m?.html).not.toContain('Ver mi pedido');
+    expect(m?.text).toContain(`«Tu pedido ${code} en Cuadrochico»`);
   });
 
   it('avisa cuando el pedido vence sin pago', async () => {
