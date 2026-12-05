@@ -1,5 +1,7 @@
 import {
+  type AdminConfigResponse,
   type AdminOrdersResponse,
+  type AdminTestResponse,
   type ApiError,
   type AvailabilityResponse,
   addDays,
@@ -37,6 +39,7 @@ import { type Context, Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { alertError } from './alerts';
+import { configChecks } from './config';
 import { bookingsBetween, insertOrder, transition } from './db';
 import {
   onExpired,
@@ -47,11 +50,13 @@ import {
   onStatusChanged,
 } from './effects';
 import { type AppEnv, type Env, settingsFor } from './env';
+import { sendMail } from './mail';
 import { createPreference, feeCents, getPayment, toCents, verifySignature } from './mercadopago';
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
 import { newAccessToken, newOrderCode, safeEqual, sha256Hex } from './security';
 import { actorFor, login, publicStaff } from './staff';
 import { TEAM_APP_ORIGIN, team } from './team';
+import { notifyTeam } from './telegram';
 import { verifyTurnstile } from './turnstile';
 
 type C = Context<AppEnv>;
@@ -604,6 +609,55 @@ app.patch('/api/admin/orders/:code', async (c) => {
 
   const events = await eventsFor(env.DB, [code]);
   return c.json({ order: toAdminOrder(current, events.get(code) ?? [], settings) });
+});
+
+// ---------- Estado de la configuración (gerentes)
+
+const managerOnly = (c: C) =>
+  c.get('actor').role === 'manager'
+    ? null
+    : fail(c, 403, { error: 'forbidden', message: 'Solo un gerente puede ver la configuración.' });
+
+app.get('/api/admin/estado', async (c) => {
+  const denied = managerOnly(c);
+  if (denied) return denied;
+  const body: AdminConfigResponse = { checks: await configChecks(c.env) };
+  return c.json(body);
+});
+
+const AdminTestSchema = z.discriminatedUnion('channel', [
+  z.object({ channel: z.literal('telegram') }),
+  z.object({ channel: z.literal('email'), to: z.email('correo no válido') }),
+]);
+
+/** Manda un mensaje de prueba para confirmar que Telegram o el correo quedaron bien configurados. */
+app.post('/api/admin/estado/prueba', async (c) => {
+  const denied = managerOnly(c);
+  if (denied) return denied;
+  const parsed = AdminTestSchema.safeParse(await c.req.json().catch(() => undefined));
+  if (!parsed.success) return fail(c, 400, { error: 'validation', issues: zodIssues(parsed.error) });
+  const who = c.get('actor').name;
+  let body: AdminTestResponse;
+  if (parsed.data.channel === 'telegram') {
+    const ok = await notifyTeam(c.env, `🧪 Mensaje de prueba de ${who}: los avisos del equipo funcionan.`);
+    body = {
+      ok,
+      detail: ok
+        ? 'Listo: revisa el chat del equipo en Telegram.'
+        : 'No se pudo mandar. Revisa TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID, y que el bot esté en el grupo.',
+    };
+  } else {
+    const problem = await sendMail(c.env, {
+      to: parsed.data.to,
+      subject: 'Correo de prueba · Cuadrochico',
+      text: `Este es un correo de prueba que mandó ${who} desde el admin de pedidos. Si te llegó, los correos a clientes funcionan.`,
+      html: `<p>Este es un correo de prueba que mandó ${who.replace(/[<>&"']/g, '')} desde el admin de pedidos.</p><p>Si te llegó, los correos a clientes funcionan.</p>`,
+    });
+    body = problem
+      ? { ok: false, detail: `No se pudo mandar: ${problem}` }
+      : { ok: true, detail: `Listo: revisa la bandeja de ${parsed.data.to} (y la carpeta de spam).` };
+  }
+  return c.json(body);
 });
 
 /** El comprobante que subió el cliente, para que el equipo lo revise antes de confirmar el pago. */

@@ -181,3 +181,26 @@ export interface AdminUpdateOrderRequest {
   paidCents?: number;
   note?: string;
 }
+
+// ---------- Estado de la configuración (solo gerentes). Dice qué está listo, nunca el valor de un secreto.
+
+export type ConfigStatus = 'ok' | 'warn' | 'off';
+export interface ConfigCheck {
+  key: string;
+  label: string;
+  status: ConfigStatus;
+  /** Qué falta o qué pasó la última vez, en español. */
+  detail: string;
+}
+
+// GET /api/admin/estado
+export interface AdminConfigResponse {
+  checks: ConfigCheck[];
+}
+
+// POST /api/admin/estado/prueba — manda un mensaje de prueba. Responde { ok, detail }.
+export type AdminTestRequest = { channel: 'telegram' } | { channel: 'email'; to: string };
+export interface AdminTestResponse {
+  ok: boolean;
+  detail: string;
+}
