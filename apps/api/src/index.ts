@@ -4,10 +4,23 @@ import { syncCatalog } from './catalog';
 import type { Env } from './env';
 import { syncExcelPrices } from './excel';
 import { importFormEntries } from './inbox';
+import { DAILY_SUMMARY_CRON, sendDailySummary } from './summary';
 
 export default {
   fetch: app.fetch,
-  async scheduled(_controller, env, ctx) {
+  async scheduled(controller, env, ctx) {
+    if (controller.cron === DAILY_SUMMARY_CRON) {
+      ctx.waitUntil(
+        sendDailySummary(env).then(
+          () => undefined,
+          async (err) => {
+            console.error('resumen', err);
+            await alertError(env, 'resumen diario', err);
+          },
+        ),
+      );
+      return;
+    }
     ctx.waitUntil(
       expireOverdue(env)
         .then(() => remindMissingProofs(env))

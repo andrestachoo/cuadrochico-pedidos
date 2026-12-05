@@ -11,6 +11,7 @@ export * from './pricing';
 export * from './proof';
 export * from './schedule';
 export * from './schema';
+export * from './summary';
 export * from './team';
 export * from './teamCatalog';
 

@@ -24,7 +24,8 @@
   "vars": {
     "TEAM_INBOX_FORM_CSV_URL": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTZvLnwScq_XwswZov0mubidTnB9Z4FFwN_etMaIYWIkUhrXfAu-RWQRxmbGdN1hSJ7-J4K3slpkjq/pub?output=csv"
   },
-  // Cada 15 minutos expira los pedidos sin pagar que ya vencieron.
-  "triggers": { "crons": ["*/15 * * * *"] },
+  // Cada 15 minutos: pedidos vencidos, recordatorios, Excel, buzón y catálogo del equipo.
+  // 13:31 UTC (7:31 en Monterrey): resumen del día al Telegram del equipo (src/summary.ts).
+  "triggers": { "crons": ["*/15 * * * *", "31 13 * * *"] },
   "observability": { "enabled": true }
 }

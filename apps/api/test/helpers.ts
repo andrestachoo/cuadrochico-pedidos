@@ -353,8 +353,8 @@ export async function signedWebhook(paymentId: string, secret = MP_WEBHOOK_SECRE
   );
 }
 
-export async function runCron(e: Env = testEnv()) {
+export async function runCron(e: Env = testEnv(), cron = '*/15 * * * *') {
   const ctx = createExecutionContext();
-  await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *', noRetry() {} }, e, ctx);
+  await worker.scheduled({ scheduledTime: Date.now(), cron, noRetry() {} }, e, ctx);
   await waitOnExecutionContext(ctx);
 }
