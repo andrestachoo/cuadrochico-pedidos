@@ -4,6 +4,7 @@ import { api, apiErrorMessage, toApiError } from './api';
 import { contactLink, toCoreSettings } from './lib';
 import { AdminPage } from './pages/AdminPage';
 import { OrderPage } from './pages/OrderPage';
+import { PrivacyPage } from './pages/PrivacyPage';
 import { matchRoute, navigate, useLocation } from './router';
 import { ShopFlow } from './shop/ShopFlow';
 
@@ -47,8 +48,11 @@ export function App() {
         </p>
       </header>
       <main id="main">
-        {catalog.status === 'loading' && <p aria-live="polite">Cargando…</p>}
-        {catalog.status === 'error' && (
+        {route.name === 'privacy' && (
+          <PrivacyPage settings={catalog.status === 'ready' ? catalog.settings : undefined} />
+        )}
+        {route.name !== 'privacy' && catalog.status === 'loading' && <p aria-live="polite">Cargando…</p>}
+        {route.name !== 'privacy' && catalog.status === 'error' && (
           <div role="alert" class="error">
             <p>{catalog.message}</p>
             <button type="button" class="btn" onClick={load}>
@@ -56,7 +60,7 @@ export function App() {
             </button>
           </div>
         )}
-        {catalog.status === 'ready' && (
+        {route.name !== 'privacy' && catalog.status === 'ready' && (
           <>
             {route.name === 'order-flow' && <ShopFlow menu={catalog.menu} settings={catalog.settings} />}
             {route.name === 'order' && (
@@ -81,6 +85,8 @@ export function App() {
             <a href={contactLink(catalog.settings).href} target="_blank" rel="noopener noreferrer">
               {contactLink(catalog.settings).label}
             </a>
+            {' · '}
+            <a href="/privacidad">Aviso de privacidad</a>
           </p>
         </footer>
       )}

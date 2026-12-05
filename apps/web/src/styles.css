@@ -2154,3 +2154,19 @@ html.staff .s-cust a {
     transition: none;
   }
 }
+
+/* Aviso de privacidad */
+.legal h1 {
+  font-size: 1.6rem;
+  margin-top: 0;
+}
+.legal h2 {
+  font-size: 1.1rem;
+  margin: 1.4rem 0 0.4rem;
+}
+.legal ul {
+  padding-left: 1.2rem;
+}
+.legal li {
+  margin: 0.25rem 0;
+}

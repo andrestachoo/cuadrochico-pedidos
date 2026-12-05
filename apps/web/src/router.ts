@@ -34,12 +34,14 @@ export type Route =
   | { name: 'order-flow' }
   | { name: 'order'; code: string }
   | { name: 'admin' }
+  | { name: 'privacy' }
   | { name: 'not-found' };
 
 export function matchRoute(path: string): Route {
   const clean = path.replace(/\/+$/, '') || '/';
   if (clean === '/') return { name: 'order-flow' };
   if (clean === '/admin') return { name: 'admin' };
+  if (clean === '/privacidad') return { name: 'privacy' };
   const m = /^\/pedido\/([^/]+)$/.exec(clean);
   if (m?.[1]) return { name: 'order', code: decodeURIComponent(m[1]) };
   return { name: 'not-found' };

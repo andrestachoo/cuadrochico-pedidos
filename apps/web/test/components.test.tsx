@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addLine, quoteCart } from '../src/order/cart';
 import { AdminPage, ConfigPanel } from '../src/pages/AdminPage';
 import { OrderView } from '../src/pages/OrderPage';
+import { PrivacyPage } from '../src/pages/PrivacyPage';
+import { matchRoute } from '../src/router';
 import { Checkout } from '../src/shop/Checkout';
 import { EMPTY_CUSTOMER } from '../src/shop/customer';
 import { DRAFT_KEY, ShopFlow } from '../src/shop/ShopFlow';
@@ -629,5 +631,24 @@ describe('estado de la configuración (gerentes)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Mandar correo de prueba' }));
     await waitFor(() => expect(screen.getByText('Correo enviado a yo@ejemplo.com.')).toBeTruthy());
+  });
+});
+
+describe('aviso de privacidad', () => {
+  it('dice qué datos pedimos, con quién se comparten y cómo pedir que se borren', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeTruthy();
+    const text = document.body.textContent ?? '';
+    expect(text).toMatch(/Nombre, teléfono y correo/);
+    expect(text).toMatch(/Mercado Pago/);
+    expect(text).toMatch(/ARCO/);
+    expect(screen.getByRole('link', { name: 'cuadrochicocafe@gmail.com' }).getAttribute('href')).toBe(
+      'mailto:cuadrochicocafe@gmail.com',
+    );
+  });
+
+  it('tiene su propia dirección', () => {
+    expect(matchRoute('/privacidad')).toEqual({ name: 'privacy' });
+    expect(matchRoute('/privacidad/')).toEqual({ name: 'privacy' });
   });
 });

@@ -291,6 +291,12 @@ export function Checkout(props: Props) {
         <h3 id="data-title">
           <span class="num">2</span> Tus datos
         </h3>
+        <p class="muted small">
+          Solo los usamos para tu pedido.{' '}
+          <a href="/privacidad" target="_blank" rel="noopener">
+            Aviso de privacidad
+          </a>
+        </p>
         {field('name', 'Nombre', { autoComplete: 'name', maxLength: 80 })}
         {field(
           'phone',
