@@ -87,6 +87,15 @@ export async function onOrderCreated(
   ]);
 }
 
+/** El cliente subió su comprobante de transferencia: el equipo lo revisa y confirma el pago en el admin. */
+export async function onProofUploaded(env: Env, r: OrderRow, replaced: boolean): Promise<void> {
+  await notifyTeam(
+    env,
+    `📎 ${replaced ? 'Comprobante nuevo (reemplaza al anterior)' : 'Comprobante recibido'} ${summary(r)}
+Por cobrar ${formatMXN(r.due_now_cents)} por transferencia. Revísalo en el admin y confirma el pago.`,
+  );
+}
+
 /** Llamar cuando el admin cambia lo pagado sin cambiar el estado: el saldo del evento del calendario se actualiza. */
 export async function onPaymentUpdated(
   env: Env,

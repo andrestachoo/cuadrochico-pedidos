@@ -47,6 +47,7 @@ export function settingsFor(env: Env): Settings {
         bank: bank ?? '',
         beneficiary: beneficiary ?? '',
         clabe: clabe ?? '',
+        proofLeadHours: s.payments.transfer.proofLeadHours,
       },
       mercadopago: {
         enabled: s.payments.mercadopago.enabled && !!env.MP_ACCESS_TOKEN && !!env.MP_WEBHOOK_SECRET,

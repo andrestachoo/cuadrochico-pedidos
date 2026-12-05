@@ -7,6 +7,7 @@ import {
   type PaymentMethod,
   type PaymentPlan,
   type PublicOrder,
+  proofDeadline,
   type Quote,
   refundFor,
   type Settings,
@@ -39,6 +40,8 @@ export interface OrderRow {
   notes: string;
   mp_checkout_url: string | null;
   mp_payment_id: string | null;
+  /** Cuándo subió el cliente su comprobante de transferencia (el archivo está en `order_proofs`). */
+  proof_uploaded_at: string | null;
 }
 
 export interface EventRow {
@@ -83,12 +86,29 @@ export function toPublicOrder(r: OrderRow, settings: Settings, now = new Date())
     quote: JSON.parse(r.quote_json) as Quote,
     paidCents: r.paid_cents,
     notes: r.notes,
+    proof:
+      r.payment_method === 'transfer'
+        ? {
+            uploadedAt: r.proof_uploaded_at,
+            deadline: proofDeadlineFor(r, settings),
+          }
+        : null,
     cancellation: {
       refundable,
       deadline: refundable ? cancellationDeadline(slot, settings).toISOString() : null,
       canCancelNow: cancelProblem({ createdAt, slot, status: r.status }, now, settings) === null,
     },
   };
+}
+
+/**
+ * Límite del comprobante: `proofLeadHours` antes de la entrega, o antes si el apartado vence primero.
+ * Con comprobante ya subido, `expires_at` se recorre a la entrega, así que manda el de 72 h.
+ */
+function proofDeadlineFor(r: OrderRow, settings: Settings): string {
+  const byLead = proofDeadline(slotOf(r), settings).getTime();
+  const byHold = r.expires_at && !r.proof_uploaded_at ? Date.parse(r.expires_at) : Number.POSITIVE_INFINITY;
+  return new Date(Math.min(byLead, byHold)).toISOString();
 }
 
 /** Monto a devolver: solo pedidos cancelados que eran reembolsables y que recibieron algún pago. */

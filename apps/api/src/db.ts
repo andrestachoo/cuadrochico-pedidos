@@ -60,6 +60,7 @@ const ORDER_COLUMNS = [
   'notes',
   'mp_checkout_url',
   'mp_payment_id',
+  'proof_uploaded_at',
 ] as const satisfies readonly (keyof OrderRow)[];
 
 /**

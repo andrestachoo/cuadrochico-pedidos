@@ -9,6 +9,7 @@ import {
   type PaymentInstructions,
   type Quote,
   type Settings,
+  transferNextSteps,
 } from '@cuadrochico/core';
 import type { Mail } from './mail';
 import type { OrderRow } from './orders';
@@ -28,6 +29,24 @@ export function formatSlot(date: string, time: string): string {
     day: 'numeric',
     month: 'long',
   }).format(new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1, 12)));
+  return `${day} a las ${time}`;
+}
+
+/** Instante ISO en la hora del negocio: "miércoles 2 de diciembre a las 12:00". */
+export function formatInstant(iso: string, timeZone: string): string {
+  const d = new Date(iso);
+  const day = new Intl.DateTimeFormat('es-MX', {
+    timeZone,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(d);
+  const time = new Intl.DateTimeFormat('es-MX', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(d);
   return `${day} a las ${time}`;
 }
 
@@ -91,17 +110,23 @@ export function orderCreatedMail(
     { text: `${formatSlot(r.slot_date, r.slot_time)}\n${where(r, settings)}` },
     { text: `${lines}\n\nTotal: ${formatMXN(r.total_cents)}` },
   ];
-  if (payment?.method === 'transfer')
+  if (payment?.method === 'transfer') {
     blocks.push({
       text: [
-        `Para apartar tu lugar, transfiere ${formatMXN(payment.amountCents)}:`,
+        `Transfiere ${formatMXN(payment.amountCents)}:`,
         `Banco: ${payment.bank}`,
         `A nombre de: ${payment.beneficiary}`,
         `CLABE: ${payment.clabe}`,
         `Concepto: ${payment.reference}`,
       ].join('\n'),
     });
-  else if (payment?.method === 'mercadopago')
+    const steps = transferNextSteps(settings, {
+      code: r.code,
+      amount: formatMXN(payment.amountCents),
+      deadline: formatInstant(r.expires_at ?? r.created_at, settings.timezone),
+    });
+    blocks.push({ text: `Qué sigue:\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` });
+  } else if (payment?.method === 'mercadopago')
     blocks.push({
       text: `Si no terminaste de pagar, puedes pagar ${formatMXN(payment.amountCents)} desde la liga de abajo.`,
     });
@@ -130,7 +155,7 @@ export function statusMail(r: OrderRow, prev: OrderStatus, settings: Settings): 
       blocks = [
         hi,
         {
-          text: `Recibimos tu pago de ${formatMXN(r.paid_cents)}. Tu pedido ${r.code} quedó confirmado para el ${formatSlot(r.slot_date, r.slot_time)}.`,
+          text: `${r.payment_method === 'transfer' ? 'Revisamos tu comprobante y recibimos' : 'Recibimos'} tu pago de ${formatMXN(r.paid_cents)}. Tu pedido ${r.code} quedó confirmado para el ${formatSlot(r.slot_date, r.slot_time)}.`,
         },
       ];
       if (r.paid_cents < r.total_cents)
@@ -165,7 +190,7 @@ export function statusMail(r: OrderRow, prev: OrderStatus, settings: Settings): 
       blocks = [
         hi,
         {
-          text: `No recibimos el pago de tu pedido ${r.code} a tiempo, así que liberamos el lugar. Si todavía lo quieres, haz un pedido nuevo.`,
+          text: `No recibimos ${r.payment_method === 'transfer' ? 'el comprobante de pago' : 'el pago'} de tu pedido ${r.code} a tiempo, así que liberamos el lugar. Si todavía lo quieres, haz un pedido nuevo.`,
         },
       ];
       break;

@@ -11,12 +11,15 @@ import {
   checkSlot,
   dayAvailability,
   defaultMenu,
+  deliveryInstant,
   localDate,
   NO_BOOKINGS,
   OrderInputSchema,
   type OrderResponse,
   type OrderStatus,
   type PaymentInstructions,
+  proofProblemMessage,
+  proofUploadProblem,
   quote,
   quoteErrorMessage,
   type Settings,
@@ -24,13 +27,16 @@ import {
   type StaffLoginResponse,
   slotProblemMessage,
   toPublicSettings,
+  transferExpiresAt,
+  transferProblem,
+  transferTooLateMessage,
 } from '@cuadrochico/core';
 import { type Context, Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { alertError } from './alerts';
 import { bookingsBetween, insertOrder, transition } from './db';
-import { onExpired, onOrderCreated, onPaymentUpdated, onStatusChanged } from './effects';
+import { onExpired, onOrderCreated, onPaymentUpdated, onProofUploaded, onStatusChanged } from './effects';
 import { type AppEnv, type Env, settingsFor } from './env';
 import { createPreference, feeCents, getPayment, toCents, verifySignature } from './mercadopago';
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
@@ -183,10 +189,19 @@ app.post('/api/orders', async (c) => {
     : NO_BOOKINGS;
   const problem = checkSlot(date, time, qv.drinks, now, settings, booked);
   if (problem) return slotError(problem);
+  if (input.paymentMethod === 'transfer' && transferProblem(input.slot, now, settings))
+    return fail(c, 400, {
+      error: 'validation',
+      issues: [{ path: 'paymentMethod', message: transferTooLateMessage(settings) }],
+    });
 
   const code = await uniqueCode(env.DB);
   const accessToken = newAccessToken();
-  const expiresAt = new Date(now.getTime() + settings.unpaidHoldHours * 3600_000).toISOString();
+  const expiresAt = (
+    input.paymentMethod === 'transfer'
+      ? transferExpiresAt(now, input.slot, settings)
+      : new Date(now.getTime() + settings.unpaidHoldHours * 3600_000)
+  ).toISOString();
   const { dueNowCents } = chargeFor(qv, input.paymentPlan);
   const origin = new URL(c.req.url).origin;
   const orderUrl = `${origin}/pedido/${code}?t=${accessToken}`;
@@ -238,6 +253,7 @@ app.post('/api/orders', async (c) => {
     notes: input.notes,
     mp_checkout_url: checkoutUrl,
     mp_payment_id: null,
+    proof_uploaded_at: null,
   };
 
   if (!(await insertOrder(env.DB, row, qv.lines, settings.capacity, now))) {
@@ -258,6 +274,62 @@ app.get('/api/orders/:code', async (c) => {
   if (!row) return fail(c, 404, { error: 'not_found' });
   const settings = settingsFor(c.env);
   const body: OrderResponse = { order: toPublicOrder(row, settings), payment: paymentFor(row, settings) };
+  return c.json(body);
+});
+
+/**
+ * El cliente sube su comprobante de transferencia. Se guarda el último que suba. El pedido sigue esperando
+ * pago (lo confirma el equipo al revisarlo), pero su apartado se recorre a la entrega para que no venza.
+ */
+app.post('/api/orders/:code/comprobante', async (c) => {
+  const row = await orderWithToken(c);
+  if (!row) return fail(c, 404, { error: 'not_found' });
+  const settings = settingsFor(c.env);
+  const now = new Date();
+  const contentType = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  const declared = Number(c.req.header('content-length') ?? '0');
+  const order = {
+    paymentMethod: row.payment_method,
+    status: row.status,
+    slot: { date: row.slot_date, time: row.slot_time },
+    expiresAt: row.proof_uploaded_at ? null : row.expires_at,
+  };
+  const proofFail = (problem: NonNullable<ReturnType<typeof proofUploadProblem>>) =>
+    fail(c, 409, { error: 'proof', problem, message: proofProblemMessage(problem, settings) });
+  // Antes de leer el cuerpo: así un archivo enorme o un pedido fuera de plazo no se descarga completo.
+  const early = proofUploadProblem(order, { contentType, size: declared || 1 }, now, settings);
+  if (early) return proofFail(early);
+  const data = await c.req.arrayBuffer();
+  const problem = proofUploadProblem(order, { contentType, size: data.byteLength }, now, settings);
+  if (problem) return proofFail(problem);
+
+  const nowIso = now.toISOString();
+  const deliveryIso = deliveryInstant(order.slot, settings).toISOString();
+  const replaced = !!row.proof_uploaded_at;
+  const [, upd] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO order_proofs (order_code, uploaded_at, content_type, size, data) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (order_code) DO UPDATE SET uploaded_at = excluded.uploaded_at,
+         content_type = excluded.content_type, size = excluded.size, data = excluded.data`,
+    ).bind(row.code, nowIso, contentType, data.byteLength, data),
+    c.env.DB.prepare(
+      `UPDATE orders SET proof_uploaded_at = ?, expires_at = MAX(COALESCE(expires_at, ''), ?), updated_at = ?
+       WHERE code = ? AND status = 'pending_payment'`,
+    ).bind(nowIso, deliveryIso, nowIso, row.code),
+    c.env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
+      row.code,
+      nowIso,
+      'proof',
+      `${replaced ? 'comprobante reemplazado' : 'comprobante subido'} (${contentType}, ${Math.round(data.byteLength / 1000)} KB)`,
+    ),
+  ]);
+  if (!upd || upd.meta.changes === 0) return proofFail('invalid_status');
+  const updated = (await getOrder(c.env.DB, row.code)) ?? row;
+  background(c, onProofUploaded(c.env, updated, replaced));
+  const body: OrderResponse = {
+    order: toPublicOrder(updated, settings, now),
+    payment: paymentFor(updated, settings),
+  };
   return c.json(body);
 });
 
@@ -523,6 +595,23 @@ app.patch('/api/admin/orders/:code', async (c) => {
 
   const events = await eventsFor(env.DB, [code]);
   return c.json({ order: toAdminOrder(current, events.get(code) ?? [], settings) });
+});
+
+/** El comprobante que subió el cliente, para que el equipo lo revise antes de confirmar el pago. */
+app.get('/api/admin/orders/:code/comprobante', async (c) => {
+  const proof = await c.env.DB.prepare('SELECT content_type, data FROM order_proofs WHERE order_code = ?')
+    .bind(c.req.param('code').toUpperCase())
+    .first<{ content_type: string; data: ArrayBuffer | number[] }>();
+  if (!proof) return fail(c, 404, { error: 'not_found' });
+  const bytes = proof.data instanceof ArrayBuffer ? new Uint8Array(proof.data) : new Uint8Array(proof.data);
+  return new Response(bytes, {
+    headers: {
+      'content-type': proof.content_type,
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'content-disposition': 'inline',
+    },
+  });
 });
 
 app.all('/api/*', (c) => fail(c, 404, { error: 'not_found' }));
