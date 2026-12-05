@@ -24,6 +24,7 @@
   // remitente de los correos lo ve cualquier cliente. Van aquí y no en el panel de Cloudflare, porque
   // cada publicación borra las variables de texto que no estén en este archivo.
   "vars": {
+    "PUBLIC_URL": "https://cuadrochico-pedidos.cuadrochico-api.workers.dev",
     "MAIL_FROM": "Cuadrochico <cuadrochicocafe@gmail.com>",
     "TEAM_INBOX_FORM_CSV_URL": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTZvLnwScq_XwswZov0mubidTnB9Z4FFwN_etMaIYWIkUhrXfAu-RWQRxmbGdN1hSJ7-J4K3slpkjq/pub?output=csv"
   },

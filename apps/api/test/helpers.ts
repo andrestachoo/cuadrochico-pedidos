@@ -115,6 +115,7 @@ export function testEnv(over: Partial<Env> = {}): Env {
     TELEGRAM_CHAT_ID: '-100',
     RESEND_API_KEY: 're_prueba',
     MAIL_FROM: 'Cuadrochico <pedidos@cuadrochico.test>',
+    PUBLIC_URL: 'https://pedidos.test',
     GOOGLE_SERVICE_ACCOUNT_JSON: sa.json,
     GOOGLE_CALENDAR_ID: 'equipo@group.calendar.google.com',
     ...over,

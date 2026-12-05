@@ -52,8 +52,9 @@ import {
 import { type AppEnv, type Env, settingsFor } from './env';
 import { sendMail } from './mail';
 import { createPreference, feeCents, getPayment, toCents, verifySignature } from './mercadopago';
+import { orderAccessToken, orderUrl } from './orderLink';
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
-import { newAccessToken, newOrderCode, safeEqual, sha256Hex } from './security';
+import { newOrderCode, safeEqual, sha256Hex } from './security';
 import { actorFor, login, publicStaff } from './staff';
 import { TEAM_APP_ORIGIN, team } from './team';
 import { notifyTeam } from './telegram';
@@ -210,7 +211,7 @@ app.post('/api/orders', async (c) => {
     });
 
   const code = await uniqueCode(env.DB);
-  const accessToken = newAccessToken();
+  const accessToken = await orderAccessToken(env, code);
   const expiresAt = (
     input.paymentMethod === 'transfer'
       ? transferExpiresAt(now, input.slot, settings)
@@ -218,7 +219,7 @@ app.post('/api/orders', async (c) => {
   ).toISOString();
   const { dueNowCents } = chargeFor(qv, input.paymentPlan);
   const origin = new URL(c.req.url).origin;
-  const orderUrl = `${origin}/pedido/${code}?t=${accessToken}`;
+  const link = orderUrl(origin, code, accessToken);
 
   let checkoutUrl: string | null = null;
   if (input.paymentMethod === 'mercadopago') {
@@ -227,7 +228,7 @@ app.post('/api/orders', async (c) => {
         code,
         title: `Pedido ${code} · ${qv.drinks} bebidas · ${settings.businessName}`,
         amountCents: dueNowCents,
-        backUrl: orderUrl,
+        backUrl: link,
         notificationUrl: `${origin}/api/webhooks/mercadopago`,
         expiresAt,
       });
@@ -278,7 +279,7 @@ app.post('/api/orders', async (c) => {
 
   const payment = paymentFor(row, settings);
   if (!payment) throw new Error('Método de pago sin instrucciones');
-  background(c, onOrderCreated(env, row, settings, orderUrl, payment));
+  background(c, onOrderCreated(env, row, settings, link, payment));
   const body: CreateOrderResponse = { order: toPublicOrder(row, settings, now), accessToken, payment };
   return c.json(body, 201);
 });

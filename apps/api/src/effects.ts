@@ -10,10 +10,11 @@ import {
   type Settings,
 } from '@cuadrochico/core';
 import { calendarEnabled, deleteOrderEvent, upsertOrderEvent } from './calendar';
-import { orderCreatedMail, proofReminderMail, statusMail } from './customerMail';
+import { type MailContext, orderCreatedMail, proofReminderMail, statusMail } from './customerMail';
 import type { Env } from './env';
 import { type Mail, mailEnabled, sendMail } from './mail';
 import { refundPayment } from './mercadopago';
+import { orderLinkFor } from './orderLink';
 import { logEvent, type OrderRow, refundCentsFor } from './orders';
 import { notifyTeam } from './telegram';
 
@@ -59,6 +60,11 @@ async function removeCalendar(env: Env, code: string): Promise<void> {
 const summary = (r: OrderRow) =>
   `${r.code} · ${r.drinks} bebidas · ${r.customer_name} · ${r.slot_date} ${r.slot_time}`;
 
+/** Liga del pedido (si se puede volver a armar) y dirección del sitio para los correos posteriores al primero. */
+async function mailContext(env: Env, r: OrderRow): Promise<MailContext> {
+  return { orderUrl: await orderLinkFor(env, r), baseUrl: env.PUBLIC_URL ?? null };
+}
+
 /** Manda un correo al cliente y deja constancia en el historial del pedido. Pedidos viejos sin correo se saltan. */
 async function mailCustomer(env: Env, code: string, mail: Mail | null): Promise<void> {
   if (!mail?.to || !mailEnabled(env)) return;
@@ -83,7 +89,16 @@ export async function onOrderCreated(
       env,
       `🆕 Pedido nuevo ${summary(r)}\nTotal ${formatMXN(r.total_cents)} · por cobrar ahora ${formatMXN(r.due_now_cents)} (${plan}, ${method}).\nTel. ${r.customer_phone}`,
     ),
-    mailCustomer(env, r.code, orderCreatedMail(r, settings, orderUrl, payment)),
+    mailCustomer(
+      env,
+      r.code,
+      orderCreatedMail(
+        r,
+        settings,
+        { orderUrl, baseUrl: env.PUBLIC_URL ?? new URL(orderUrl).origin },
+        payment,
+      ),
+    ),
   ]);
 }
 
@@ -98,7 +113,11 @@ Por cobrar ${formatMXN(r.due_now_cents)} por transferencia. Revísalo en el admi
 
 /** Cron: transferencias por vencer sin comprobante. Solo correo al cliente. */
 export async function onProofReminder(env: Env, rows: OrderRow[], settings: Settings): Promise<void> {
-  await Promise.all(rows.map((r) => mailCustomer(env, r.code, proofReminderMail(r, settings))));
+  await Promise.all(
+    rows.map(async (r) =>
+      mailCustomer(env, r.code, proofReminderMail(r, settings, await mailContext(env, r))),
+    ),
+  );
 }
 
 /** Llamar cuando el admin cambia lo pagado sin cambiar el estado: el saldo del evento del calendario se actualiza. */
@@ -113,7 +132,11 @@ export async function onPaymentUpdated(
 
 /** Cron: los pedidos sin pagar que vencieron. Solo se le avisa al cliente (no estaban en el calendario). */
 export async function onExpired(env: Env, rows: OrderRow[], settings: Settings): Promise<void> {
-  await Promise.all(rows.map((r) => mailCustomer(env, r.code, statusMail(r, 'pending_payment', settings))));
+  await Promise.all(
+    rows.map(async (r) =>
+      mailCustomer(env, r.code, statusMail(r, 'pending_payment', settings, await mailContext(env, r))),
+    ),
+  );
 }
 
 /** Llamar después de guardar un cambio de estado de `prev` a `r.status`. */
@@ -138,7 +161,9 @@ export async function onStatusChanged(
   if ((r.status === 'cancelled' || r.status === 'expired') && ON_CALENDAR.includes(prev))
     tasks.push(removeCalendar(env, r.code));
   if (r.status === 'cancelled' && by === 'customer') tasks.push(handleCustomerCancel(env, r, settings));
-  tasks.push(mailCustomer(env, r.code, statusMail(r, prev, settings)));
+  tasks.push(
+    mailContext(env, r).then((ctx) => mailCustomer(env, r.code, statusMail(r, prev, settings, ctx))),
+  );
   await Promise.all(tasks);
 }
 

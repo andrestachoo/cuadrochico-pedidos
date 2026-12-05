@@ -2,6 +2,7 @@ import {
   type ApiError,
   cancelProblemMessage,
   formatMXN,
+  mapsUrl,
   type OrderResponse,
   type PaymentInstructions,
   type PublicOrder,
@@ -156,10 +157,17 @@ export function OrderView({ settings, order, payment, onCancel }: ViewProps) {
   const [cancelError, setCancelError] = useState<string | null>(null);
   const balance = Math.max(0, order.quote.totalCents - order.paidCents);
   const when = `${formatLocalDate(order.slot.date)} a las ${order.slot.time}`;
-  const where =
-    order.fulfillment.type === 'delivery'
-      ? `en ${order.fulfillment.address}`
-      : `en ${settings.fulfillment.pickup.address}`;
+  const address =
+    order.fulfillment.type === 'delivery' ? order.fulfillment.address : settings.fulfillment.pickup.address;
+  // La dirección abre Google Maps (en el celular, la app de mapas).
+  const where = (
+    <>
+      en{' '}
+      <a href={mapsUrl(address)} target="_blank" rel="noopener noreferrer">
+        {address}
+      </a>
+    </>
+  );
   const deadline = order.cancellation.deadline
     ? formatInstant(order.cancellation.deadline, settings.timezone)
     : null;
