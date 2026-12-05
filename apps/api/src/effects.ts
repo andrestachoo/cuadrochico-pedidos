@@ -160,18 +160,30 @@ export async function onStatusChanged(
   }
   if ((r.status === 'cancelled' || r.status === 'expired') && ON_CALENDAR.includes(prev))
     tasks.push(removeCalendar(env, r.code));
-  if (r.status === 'cancelled' && by === 'customer') tasks.push(handleCustomerCancel(env, r, settings));
+  if (r.status === 'cancelled' && by !== 'system') tasks.push(handleCancel(env, r, settings, by));
   tasks.push(
     mailContext(env, r).then((ctx) => mailCustomer(env, r.code, statusMail(r, prev, settings, ctx))),
   );
   await Promise.all(tasks);
 }
 
-/** Cancelación del cliente: Mercado Pago se reembolsa solo; la transferencia (o un reembolso fallido) se avisa para hacerla a mano. */
-async function handleCustomerCancel(env: Env, r: OrderRow, settings: Settings): Promise<void> {
+/**
+ * Cancelación (del cliente o desde el admin) con la misma regla de reembolso: Mercado Pago se reembolsa solo;
+ * la transferencia (o un reembolso fallido) se avisa para hacerla a mano.
+ */
+async function handleCancel(
+  env: Env,
+  r: OrderRow,
+  settings: Settings,
+  by: 'customer' | 'admin',
+): Promise<void> {
   const refund = refundCentsFor(r, settings);
   let text: string;
-  if (!refund) text = 'No hay pagos que devolver.';
+  if (!refund)
+    text =
+      r.paid_cents > 0
+        ? `Sin reembolso: se canceló a menos de ${settings.cancellationHours} h de la entrega (política).`
+        : 'No hay pagos que devolver.';
   else if (r.payment_method === 'mercadopago' && r.mp_payment_id && env.MP_ACCESS_TOKEN) {
     try {
       await refundPayment(env.MP_ACCESS_TOKEN, r.mp_payment_id, `refund-${r.code}`);
@@ -183,5 +195,8 @@ async function handleCustomerCancel(env: Env, r: OrderRow, settings: Settings): 
       text = `⚠️ Mercado Pago no pudo reembolsar (${errText(err).slice(0, 120)}). Devolver a mano: ${formatMXN(refund)} desde Mercado Pago. Tel. ${r.customer_phone}`;
     }
   } else text = `Devolver a mano: ${formatMXN(refund)} por transferencia. Tel. ${r.customer_phone}`;
-  await notifyTeam(env, `❌ El cliente canceló ${summary(r)}\n${text}`);
+  await notifyTeam(
+    env,
+    `❌ ${by === 'customer' ? 'El cliente canceló' : 'Cancelado desde el admin'} ${summary(r)}\n${text}`,
+  );
 }

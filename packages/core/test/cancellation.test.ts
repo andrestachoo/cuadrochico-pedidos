@@ -8,6 +8,7 @@ import {
   NON_REFUNDABLE_NOTICE,
   nonRefundableNotice,
   refundFor,
+  refundOnCancel,
   type Settings,
 } from '../src';
 
@@ -76,5 +77,24 @@ describe('cancellationPolicyText', () => {
     expect(text).not.toContain('comisión');
     expect(text).toContain('menos de 72 horas de anticipación no se pueden cancelar ni reembolsar');
     expect(NON_REFUNDABLE_NOTICE).toBe('Este pedido no se puede cancelar ni reembolsar.');
+  });
+});
+
+describe('reembolso al cancelar (cliente o equipo)', () => {
+  const s = structuredClone(defaultSettings);
+  const slot = { date: '2026-12-20', time: '12:00' };
+  const delivery = Date.parse('2026-12-20T18:00:00Z');
+  const hoursBefore = (h: number) => new Date(delivery - h * 3600_000);
+  const order = { createdAt: hoursBefore(200), slot, paidCents: 50_000 };
+
+  it('devuelve todo si se cancela hasta 72 h antes de la entrega', () => {
+    expect(refundOnCancel(order, hoursBefore(100), s)).toBe(50_000);
+    expect(refundOnCancel(order, hoursBefore(72), s)).toBe(50_000);
+  });
+
+  it('no devuelve nada si se cancela después, si el pedido ya nació sin reembolso o si no pagó', () => {
+    expect(refundOnCancel(order, hoursBefore(71), s)).toBe(0);
+    expect(refundOnCancel({ ...order, createdAt: hoursBefore(60) }, hoursBefore(59), s)).toBe(0);
+    expect(refundOnCancel({ ...order, paidCents: 0 }, hoursBefore(100), s)).toBe(0);
   });
 });
