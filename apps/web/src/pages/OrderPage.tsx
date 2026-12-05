@@ -115,6 +115,8 @@ interface ViewProps {
   onUploadProof?: (file: File) => Promise<string | null>;
 }
 
+
+
 /** Pasos a seguir de una transferencia y subida del comprobante. */
 function ProofSection({
   settings,
@@ -171,12 +173,13 @@ function ProofSection({
             <strong>{uploaded ? 'Sube el comprobante correcto' : 'Sube tu comprobante'}</strong>
             <span class="muted small"> · foto, captura de pantalla o PDF</span>
           </p>
-          {/* El input nativo dice «Choose File» en algunos teléfonos: se oculta y se usa un botón propio. */}
+          {/* El input nativo dice «Choose File» en algunos teléfonos: se oculta y se usa un botón propio.
+              Sin `accept` a propósito: en Chrome para Mac el filtro dejaba el botón «Cargar» desactivado
+              aunque el PDF estuviera elegido. El tipo y el tamaño se revisan al elegir (prepareProof). */}
           <input
             id="proof-file"
             class="sr-only proof-input"
             type="file"
-            accept="image/*,application/pdf"
             disabled={busy}
             onChange={pick}
             aria-label={`${uploaded ? 'Sube el comprobante correcto' : 'Sube tu comprobante'} (foto, captura de pantalla o PDF)`}
