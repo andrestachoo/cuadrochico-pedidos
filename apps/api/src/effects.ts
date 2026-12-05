@@ -8,9 +8,17 @@ import {
   type PaymentInstructions,
   type Quote,
   type Settings,
+  slotDayWord,
 } from '@cuadrochico/core';
 import { calendarEnabled, deleteOrderEvent, upsertOrderEvent } from './calendar';
-import { type MailContext, orderCreatedMail, proofReminderMail, statusMail } from './customerMail';
+import {
+  type MailContext,
+  orderCreatedMail,
+  paymentMail,
+  proofReminderMail,
+  slotReminderMail,
+  statusMail,
+} from './customerMail';
 import type { Env } from './env';
 import { type Mail, mailEnabled, sendMail } from './mail';
 import { refundPayment } from './mercadopago';
@@ -120,14 +128,46 @@ export async function onProofReminder(env: Env, rows: OrderRow[], settings: Sett
   );
 }
 
-/** Llamar cuando el admin cambia lo pagado sin cambiar el estado: el saldo del evento del calendario se actualiza. */
+/** Cron: recordatorio de la entrega a pedidos pagados (un día antes). */
+export async function onSlotReminder(
+  env: Env,
+  rows: OrderRow[],
+  settings: Settings,
+  now: Date,
+): Promise<void> {
+  await Promise.all(
+    rows.map(async (r) =>
+      mailCustomer(
+        env,
+        r.code,
+        slotReminderMail(
+          r,
+          settings,
+          await mailContext(env, r),
+          slotDayWord({ date: r.slot_date, time: r.slot_time }, now, settings),
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * Llamar cuando el admin cambia lo pagado sin cambiar el estado: el saldo del evento del calendario se actualiza
+ * y, si entró dinero, el cliente recibe su recibo.
+ */
 export async function onPaymentUpdated(
   env: Env,
   r: OrderRow,
   prevPaidCents: number,
   settings: Settings,
 ): Promise<void> {
-  if (r.paid_cents !== prevPaidCents && ON_CALENDAR.includes(r.status)) await syncCalendar(env, r, settings);
+  if (r.paid_cents === prevPaidCents) return;
+  await Promise.all([
+    ON_CALENDAR.includes(r.status) ? syncCalendar(env, r, settings) : null,
+    mailContext(env, r).then((ctx) =>
+      mailCustomer(env, r.code, paymentMail(r, prevPaidCents, settings, ctx)),
+    ),
+  ]);
 }
 
 /** Cron: los pedidos sin pagar que vencieron. Solo se le avisa al cliente (no estaban en el calendario). */

@@ -17,6 +17,7 @@ import {
   localDate,
   NO_BOOKINGS,
   needsProofReminder,
+  needsSlotReminder,
   OrderInputSchema,
   type OrderResponse,
   type OrderStatus,
@@ -47,6 +48,7 @@ import {
   onPaymentUpdated,
   onProofReminder,
   onProofUploaded,
+  onSlotReminder,
   onStatusChanged,
 } from './effects';
 import { type AppEnv, type Env, settingsFor } from './env';
@@ -745,5 +747,46 @@ export async function remindMissingProofs(env: Env, now = new Date()): Promise<s
     ),
   );
   await onProofReminder(env, due, settingsFor(env));
+  return due.map((r) => r.code);
+}
+
+/**
+ * Cron: recuerda una sola vez su entrega a los pedidos pagados que son en las próximas 24 h
+ * (ver needsSlotReminder). Igual que con el comprobante, el evento va antes que el correo.
+ */
+export async function remindUpcomingOrders(env: Env, now = new Date()): Promise<string[]> {
+  const settings = settingsFor(env);
+  const today = localDate(now, settings.timezone);
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM orders o
+     WHERE status IN ('confirmed', 'ready') AND slot_date BETWEEN ? AND ?
+       AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.order_code = o.code AND e.type = 'slot_reminder')`,
+  )
+    .bind(today, addDays(today, 2))
+    .all<OrderRow>();
+  const due = results.filter((r) =>
+    needsSlotReminder(
+      {
+        status: r.status,
+        createdAt: new Date(r.created_at),
+        slot: { date: r.slot_date, time: r.slot_time },
+      },
+      now,
+      settings,
+    ),
+  );
+  if (!due.length) return [];
+  const nowIso = now.toISOString();
+  await env.DB.batch(
+    due.map((r) =>
+      env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
+        r.code,
+        nowIso,
+        'slot_reminder',
+        'recordatorio de la entrega al cliente',
+      ),
+    ),
+  );
+  await onSlotReminder(env, due, settings, now);
   return due.map((r) => r.code);
 }

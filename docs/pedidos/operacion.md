@@ -126,6 +126,22 @@ Se manda desde `cuadrochicocafe@gmail.com`, hasta unos 500 correos al día. Todo
 
 Para quitarle el permiso a la app: myaccount.google.com/permissions con la cuenta de Cuadrochico.
 
+#### Qué correos le llegan al cliente
+
+| Momento | Correo | Lo dispara |
+|---|---|---|
+| Hace su pedido | «Tu pedido CC-… en Cuadrochico»: resumen, recibo y cómo pagar | El cliente |
+| Transferencia por vencer sin comprobante | «Falta tu comprobante» (una vez) | Cron |
+| Se confirma el pago | «Recibimos tu pago»: recibo y saldo | Mercado Pago, o **Marcar pagado** en el admin (también si el pedido ya había vencido) |
+| Se registra otro pago sin cambiar el estado | «Recibimos tu pago» o «Pedido liquidado» con el recibo | El admin al cambiar lo pagado |
+| Un día antes de la entrega | «Tu pedido es mañana / hoy»: cuándo, dónde y saldo (una vez; no si pidió hace menos de 12 h) | Cron |
+| Está listo | «Tu pedido está listo», con «Cómo llegar» | Admin |
+| Se entrega | «Pedido entregado · ¡gracias!»: recibo, invitación a Instagram y «Hacer otro pedido» | Admin |
+| Se cancela | «Pedido cancelado»: cuánto se le devuelve y por dónde, o por qué no aplica | Cliente o admin |
+| Vence sin pago | «Tu pedido venció» con «Hacer un pedido nuevo» | Cron |
+
+Cada correo queda en el historial del pedido en el admin («email_sent»), así hay registro de qué se le avisó.
+
 #### Cómo se ven los correos
 
 - Llevan el logo, un recuadro con el pedido (código, fecha y dirección con liga a Google Maps) y las redes en
@@ -133,6 +149,8 @@ Para quitarle el permiso a la app: myaccount.google.com/permissions con la cuent
 - **Todos** traen el botón **Ver mi pedido**. La liga se arma con `ADMIN_TOKEN`: si algún día cambias ese
   secreto, las ligas ya enviadas siguen sirviendo, pero los correos nuevos de pedidos anteriores dirán «abre la
   liga del primer correo» en lugar del botón.
+- Los avisos llevan la barra de avance (Recibido · Pagado · Listo · Entregado) y, cuando hay dinero de por
+  medio, el recibo con cada producto, descuento, total, pagado y por pagar.
 - `PUBLIC_URL` en `apps/api/wrangler.jsonc` es la dirección del sitio (para el logo y las ligas del cron). Si
   un día hay dominio propio, cámbiala ahí.
 
@@ -199,10 +217,10 @@ Para cambiar las 72 h: `payments.transfer.proofLeadHours` en `packages/core/data
 
 | Situación | Qué pasa | Qué hace el equipo |
 |---|---|---|
-| El cliente cancela a tiempo y pagó con **Mercado Pago** | Se reembolsa el total solo. En el admin dice "Reembolsado automáticamente". | Nada. |
+| Se cancela a tiempo (lo cancele el cliente **o el equipo** desde el admin) y pagó con **Mercado Pago** | Se reembolsa el total solo. En el admin dice "Reembolsado automáticamente" y el cliente recibe el monto por correo. | Nada. |
 | El reembolso de Mercado Pago **falla** (casi siempre por falta de saldo) | El pedido queda cancelado. El admin dice "Falló el reembolso automático" y llega aviso. | Devolver a mano desde Mercado Pago, en _Actividad → el pago → Devolver_. |
-| El cliente cancela a tiempo y pagó por **transferencia** | El admin muestra el monto a devolver y llega aviso. | Transferir de vuelta a mano. |
-| El equipo cancela desde el admin | No se reembolsa solo. | Decidir y, si aplica, devolver a mano. |
+| Se cancela a tiempo y pagó por **transferencia** | El admin muestra el monto a devolver, llega aviso y al cliente se le dice que le escribimos. | Transferir de vuelta a mano. |
+| El equipo cancela desde el admin a menos de 72 h de la entrega | No se reembolsa (la misma política que para el cliente). El diálogo de cancelar lo avisa antes. | Si aun así quieren devolver algo, a mano. |
 | Pedido hecho con menos de 72 h, o fuera de plazo | El cliente no puede cancelar. | Nada (la política se mostró antes de pagar). |
 
 ### Equipo y accesos
