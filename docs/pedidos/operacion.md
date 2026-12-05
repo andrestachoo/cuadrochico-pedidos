@@ -141,6 +141,14 @@ debe poner sus notificaciones del calendario del equipo en 72 h y 48 h.
 
 ## Día a día
 
+### Resumen diario y avisos
+
+- Todos los días a las 7:31 llega al Telegram del equipo el **resumen del día**: pedidos de hoy y mañana por
+  hora (con lo que falta cobrar), comprobantes por revisar y transferencias que vencen en menos de 24 h. Si no
+  hay nada, no llega mensaje.
+- Si una pestaña de la hoja del catálogo lleva **más de 24 h sin poder leerse**, llega un aviso (uno al día).
+  La app sigue usando la última versión buena mientras tanto.
+
 ### Transferencias: revisar el comprobante
 
 1. Llega aviso a Telegram: «📎 Comprobante recibido · pedido …». En el admin, el filtro **Por revisar** junta
