@@ -103,6 +103,6 @@ export function transferNextSteps(
   return [
     `Transfiere ${p.amount} a la CLABE de arriba y pon ${p.code} como concepto.`,
     `Sube tu comprobante en la página de tu pedido${where.length ? ` o mándalo ${where.join(' o ')} con tu código ${p.code}` : ''}.`,
-    `Tu pedido queda aceptado cuando revisemos el comprobante. Tiene que llegarnos antes del ${p.deadline} (al menos ${settings.payments.transfer.proofLeadHours} horas antes de la entrega); si no llega a tiempo, el pedido vence.`,
+    `Tu pedido queda aceptado cuando revisemos el comprobante. Mándalo antes del ${p.deadline}; si no llega a tiempo, el pedido vence y se libera el horario. Nunca puede llegar a menos de ${settings.payments.transfer.proofLeadHours} horas de la entrega.`,
   ];
 }
