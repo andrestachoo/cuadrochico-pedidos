@@ -14,7 +14,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ApiRequestError, adminApi, apiErrorMessage, staffApi, toApiError } from '../api';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { formatLocalDate, plural } from '../lib';
+import { formatInstant, formatLocalDate, plural } from '../lib';
 import {
   IconAlert,
   IconBag,
@@ -476,6 +476,8 @@ function Orders({ token, manager, settings, highlight, onUnauthorized }: OrdersP
                   busy={busy}
                   onUpdate={update}
                   onCancel={() => setCancelling(o)}
+                  loadProof={() => adminApi.proof(token, o.code)}
+                  timeZone={settings.timezone}
                 />
               </li>
             ))}
@@ -540,6 +542,69 @@ function payment(o: AdminOrder): { tone: 'paid' | 'partial' | 'none'; text: stri
   };
 }
 
+/** Comprobante de una transferencia pendiente: si ya llegó, se puede ver aquí antes de marcar pagado. */
+function ProofStatus({
+  proof,
+  loadProof,
+  timeZone,
+}: {
+  proof: NonNullable<AdminOrder['proof']>;
+  loadProof: () => Promise<Blob>;
+  timeZone: string;
+}) {
+  const [file, setFile] = useState<{ url: string; pdf: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => () => file && URL.revokeObjectURL(file.url), [file]);
+  if (!proof.uploadedAt)
+    return (
+      <p class="s-proof none">
+        Sin comprobante · debe llegar antes del {formatInstant(proof.deadline, timeZone)}. Si lo mandó por
+        Instagram o correo, revísalo ahí.
+      </p>
+    );
+  const open = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const blob = await loadProof();
+      setFile({ url: URL.createObjectURL(blob), pdf: blob.type === 'application/pdf' });
+    } catch {
+      setError('No se pudo abrir el comprobante. Intenta de nuevo.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <div class="s-proof ok">
+      <p>
+        📎 Comprobante recibido el {formatInstant(proof.uploadedAt, timeZone)}. Revísalo y, si está bien,
+        márcalo pagado.
+      </p>
+      {!file && (
+        <button type="button" class="s-btn sec" disabled={loading} onClick={open}>
+          {loading ? 'Abriendo…' : 'Ver comprobante'}
+        </button>
+      )}
+      {file &&
+        (file.pdf ? (
+          <a class="s-btn sec" href={file.url} target="_blank" rel="noopener noreferrer">
+            Abrir PDF del comprobante
+          </a>
+        ) : (
+          <a href={file.url} target="_blank" rel="noopener noreferrer">
+            <img class="s-proof-img" src={file.url} alt="Comprobante de transferencia del cliente" />
+          </a>
+        ))}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function OrderCard({
   order: o,
   overdue,
@@ -547,8 +612,12 @@ function OrderCard({
   busy,
   onUpdate,
   onCancel,
+  loadProof,
+  timeZone,
 }: {
   order: AdminOrder;
+  loadProof: () => Promise<Blob>;
+  timeZone: string;
   overdue: boolean;
   /** Un barista solo ve "Marcar listo" y "Marcar entregado". */
   manager: boolean;
@@ -608,6 +677,10 @@ function OrderCard({
             <span class="s-meth"> · {o.paymentMethod === 'transfer' ? 'Transferencia' : 'Mercado Pago'}</span>
           </span>
         </p>
+      )}
+
+      {o.status === 'pending_payment' && o.proof && (
+        <ProofStatus proof={o.proof} loadProof={loadProof} timeZone={timeZone} />
       )}
 
       {o.notes && (

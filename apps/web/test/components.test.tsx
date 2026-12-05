@@ -99,9 +99,19 @@ function order(
     quote,
     paidCents: quote.depositCents,
     notes: '',
+    proof: { uploadedAt: null, deadline: '2026-12-12T16:00:00Z' },
     cancellation,
   };
 }
+
+const transferPayment = {
+  method: 'transfer' as const,
+  amountCents: 50000,
+  bank: 'BBVA',
+  beneficiary: 'Cuadrochico',
+  clabe: '012345678901234567',
+  reference: 'CC-7K3Q',
+};
 
 const cancellable = { refundable: true, deadline: '2026-12-12T16:00:00Z', canCancelNow: true };
 
@@ -167,6 +177,20 @@ describe('checkout', () => {
     // La anticipación se explica una sola vez, no también como razón de cada día.
     expect(screen.getAllByText(leadTimeMessage(12, settings))).toHaveLength(1);
     expect(document.body.textContent).not.toMatch(/quedan/i);
+  });
+
+  it('no deja elegir transferencia si ya no da tiempo de mandar el comprobante 72 h antes', () => {
+    const { props } = renderCheckout({ slot: nearSlot, plan: 'full', method: 'transfer' });
+    const transfer = screen.getByRole('radio', { name: /Transferencia/ }) as HTMLInputElement;
+    expect(transfer.disabled).toBe(true);
+    expect(document.body.textContent).toContain('72 horas antes de la entrega');
+    expect(props.onMethod).toHaveBeenCalledWith('mercadopago');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar pedido' }));
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    cleanup();
+    renderCheckout({ slot: farSlot });
+    expect((screen.getByRole('radio', { name: /Transferencia/ }) as HTMLInputElement).disabled).toBe(false);
+    expect(document.body.textContent).toContain('aceptamos tu pedido al recibir tu comprobante');
   });
 
   it('oculta las formas de pago desactivadas', () => {
@@ -509,5 +533,65 @@ describe('admin', () => {
     );
     render(<AdminPage settings={settings} />);
     expect(screen.getByLabelText('PIN')).toBeTruthy();
+  });
+});
+
+describe('comprobante de transferencia', () => {
+  const pending = () => ({ ...order(cancellable, 'pending_payment'), paidCents: 0 });
+
+  it('explica los pasos a seguir y deja subir el comprobante', async () => {
+    const onUploadProof = vi.fn().mockResolvedValue(null);
+    render(
+      <OrderView
+        settings={settings}
+        order={pending()}
+        payment={transferPayment}
+        onCancel={vi.fn()}
+        onUploadProof={onUploadProof}
+      />,
+    );
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Qué sigue');
+    expect(text).toContain('CC-7K3Q como concepto');
+    expect(text).toMatch(/Instagram a @cuadrochicocafe/);
+    expect(text).toMatch(/aceptado cuando revisemos el comprobante/);
+    const input = screen.getByLabelText(/Sube tu comprobante/) as HTMLInputElement;
+    const file = new File(['%PDF'], 'comprobante.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(onUploadProof).toHaveBeenCalledWith(file));
+  });
+
+  it('con comprobante ya subido dice que se está revisando', () => {
+    const o = {
+      ...pending(),
+      proof: { uploadedAt: '2026-12-02T15:00:00Z', deadline: '2026-12-12T16:00:00Z' },
+    };
+    render(
+      <OrderView
+        settings={settings}
+        order={o}
+        payment={transferPayment}
+        onCancel={vi.fn()}
+        onUploadProof={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Estamos revisando tu comprobante');
+    expect(document.body.textContent).toContain('Recibimos tu comprobante');
+    expect(screen.queryByLabelText(/Sube tu comprobante/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Sube otro/ }));
+    expect(screen.getByLabelText(/Sube el comprobante correcto/)).toBeTruthy();
+  });
+
+  it('el pago con Mercado Pago no pide comprobante', () => {
+    const o = { ...pending(), paymentMethod: 'mercadopago' as const, proof: null };
+    render(
+      <OrderView
+        settings={settings}
+        order={o}
+        payment={{ method: 'mercadopago', amountCents: 50000, checkoutUrl: 'https://mp.test/x' }}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(document.body.textContent).not.toContain('comprobante');
   });
 });

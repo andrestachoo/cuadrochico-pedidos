@@ -6,6 +6,7 @@ import {
   type PaymentInstructions,
   type PublicOrder,
   type Settings,
+  transferNextSteps,
 } from '@cuadrochico/core';
 import { useEffect, useState } from 'preact/hooks';
 import { api, apiErrorMessage, toApiError } from '../api';
@@ -14,6 +15,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CopyButton } from '../components/CopyButton';
 import { Lines } from '../components/Lines';
 import { contactLink, formatInstant, formatLocalDate, STATUS_LABEL } from '../lib';
+import { prepareProof } from '../order/proofFile';
 
 export function OrderPage({ settings, code, token }: { settings: Settings; code: string; token: string }) {
   const [state, setState] = useState<
@@ -45,8 +47,24 @@ export function OrderPage({ settings, code, token }: { settings: Settings; code:
     }
   };
 
+  const uploadProof = async (file: File): Promise<string | null> => {
+    try {
+      const data = await api.uploadProof(code, token, await prepareProof(file));
+      setState({ status: 'ready', data });
+      return null;
+    } catch (e) {
+      return e instanceof Error && !('body' in e) ? e.message : apiErrorMessage(toApiError(e));
+    }
+  };
+
   return (
-    <OrderView settings={settings} order={state.data.order} payment={state.data.payment} onCancel={cancel} />
+    <OrderView
+      settings={settings}
+      order={state.data.order}
+      payment={state.data.payment}
+      onCancel={cancel}
+      onUploadProof={uploadProof}
+    />
   );
 }
 
@@ -93,9 +111,92 @@ interface ViewProps {
   order: PublicOrder;
   payment: PaymentInstructions | null;
   onCancel: () => Promise<ApiError | null>;
+  /** Sube el comprobante de transferencia; regresa el mensaje de error o null. */
+  onUploadProof?: (file: File) => Promise<string | null>;
 }
 
-export function OrderView({ settings, order, payment, onCancel }: ViewProps) {
+/** Pasos a seguir de una transferencia y subida del comprobante. */
+function ProofSection({
+  settings,
+  order,
+  amountCents,
+  onUpload,
+}: {
+  settings: Settings;
+  order: PublicOrder;
+  amountCents: number;
+  onUpload?: (file: File) => Promise<string | null>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  if (!order.proof) return null;
+  const deadline = formatInstant(order.proof.deadline, settings.timezone);
+  const uploaded = order.proof.uploadedAt;
+  const steps = transferNextSteps(settings, { code: order.code, amount: formatMXN(amountCents), deadline });
+
+  const pick = async (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file || !onUpload) return;
+    setBusy(true);
+    setError(null);
+    const err = await onUpload(file);
+    setBusy(false);
+    setError(err);
+    if (!err) setReplacing(false);
+    input.value = '';
+  };
+
+  return (
+    <div class="proof-upload">
+      {uploaded ? (
+        <p class="proof-ok" role="status">
+          <strong>Recibimos tu comprobante</strong> el {formatInstant(uploaded, settings.timezone)}. Lo
+          estamos revisando; te avisamos por correo cuando tu pedido quede aceptado.
+        </p>
+      ) : (
+        <>
+          <h4>Qué sigue</h4>
+          <ol class="steps">
+            {steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </>
+      )}
+      {onUpload && (!uploaded || replacing) && (
+        <>
+          <label for="proof-file">
+            <strong>{uploaded ? 'Sube el comprobante correcto' : 'Sube tu comprobante'}</strong>
+            <span class="muted small"> · foto, captura de pantalla o PDF</span>
+          </label>
+          <input
+            id="proof-file"
+            type="file"
+            accept="image/*,application/pdf"
+            disabled={busy}
+            onChange={pick}
+            aria-describedby={error ? 'proof-error' : undefined}
+          />
+        </>
+      )}
+      {onUpload && uploaded && !replacing && (
+        <button type="button" class="btn link" onClick={() => setReplacing(true)}>
+          ¿Te equivocaste de archivo? Sube otro
+        </button>
+      )}
+      {busy && <p aria-live="polite">Subiendo tu comprobante…</p>}
+      {error && (
+        <p id="proof-error" class="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function OrderView({ settings, order, payment, onCancel, onUploadProof }: ViewProps) {
   const [dialog, setDialog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -122,7 +223,9 @@ export function OrderView({ settings, order, payment, onCancel }: ViewProps) {
     <article class="order" aria-labelledby="order-title">
       <p class="eyebrow">Pedido {order.code}</p>
       <h2 id="order-title" tabIndex={-1}>
-        {HEADLINE[order.status]}
+        {order.status === 'pending_payment' && order.proof?.uploadedAt
+          ? 'Estamos revisando tu comprobante'
+          : HEADLINE[order.status]}
       </h2>
       <p class="status sr-only" role="status">
         {STATUS_LABEL[order.status]}
@@ -165,13 +268,17 @@ export function OrderView({ settings, order, payment, onCancel }: ViewProps) {
               Pagar con Mercado Pago
             </a>
           )}
-          {payment.method === 'transfer' && (
-            <p class="muted small">
-              Cuando recibamos tu transferencia, el equipo confirma tu pedido aquí mismo.
-            </p>
-          )}
-          {order.expiresAt && (
-            <p>Apartamos tu horario hasta el {formatInstant(order.expiresAt, settings.timezone)}.</p>
+          {payment.method === 'transfer' ? (
+            <ProofSection
+              settings={settings}
+              order={order}
+              amountCents={payment.amountCents}
+              onUpload={onUploadProof}
+            />
+          ) : (
+            order.expiresAt && (
+              <p>Apartamos tu horario hasta el {formatInstant(order.expiresAt, settings.timezone)}.</p>
+            )
           )}
         </section>
       )}

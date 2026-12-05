@@ -19,6 +19,7 @@ const ERROR_CODES: readonly ApiError['error'][] = [
   'slot',
   'captcha',
   'not_cancellable',
+  'proof',
   'not_found',
   'unauthorized',
   'forbidden',
@@ -66,6 +67,7 @@ export function apiErrorMessage(e: ApiError): string {
     case 'slot':
     case 'captcha':
     case 'not_cancellable':
+    case 'proof':
     case 'forbidden':
     case 'locked':
     case 'payment_provider':
@@ -126,6 +128,13 @@ export const api = {
     request<CreateOrderResponse>('/api/orders', { method: 'POST', body: JSON.stringify(body) }),
   order: (code: string, token: string) =>
     request<OrderResponse>(`/api/orders/${enc(code)}${q({ t: token })}`),
+  /** Sube el comprobante tal cual (Blob con su tipo: image/jpeg, image/png, image/webp o application/pdf). */
+  uploadProof: (code: string, token: string, file: Blob) =>
+    request<OrderResponse>(`/api/orders/${enc(code)}/comprobante${q({ t: token })}`, {
+      method: 'POST',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    }),
   cancelOrder: (code: string, token: string) =>
     request<OrderResponse>(`/api/orders/${enc(code)}/cancel${q({ t: token })}`, { method: 'POST' }),
 };
@@ -135,6 +144,16 @@ const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 export const adminApi = {
   orders: (token: string, from: string, to: string) =>
     request<AdminOrdersResponse>(`/api/admin/orders${q({ from, to })}`, { headers: bearer(token) }),
+  /** El comprobante como Blob (lleva el token en el encabezado, así que no sirve una liga directa). */
+  proof: async (token: string, code: string): Promise<Blob> => {
+    const res = await fetch(`/api/admin/orders/${enc(code)}/comprobante`, { headers: bearer(token) }).catch(
+      () => {
+        throw new ApiRequestError(0, { error: 'internal', message: NETWORK_MESSAGE });
+      },
+    );
+    if (!res.ok) throw new ApiRequestError(res.status, { error: 'not_found' });
+    return res.blob();
+  },
   update: (token: string, code: string, body: AdminUpdateOrderRequest) =>
     request<{ order: AdminOrder }>(`/api/admin/orders/${enc(code)}`, {
       method: 'PATCH',
