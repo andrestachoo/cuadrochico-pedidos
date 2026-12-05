@@ -10,6 +10,7 @@ import {
   formatMXN,
   localDate,
   type OrderStatus,
+  refundOnCancel,
   type Settings,
   type StaffListResponse,
   type StaffRole,
@@ -613,10 +614,8 @@ function Orders({ token, manager, settings, highlight, onUnauthorized }: OrdersP
           }}
           onClose={() => setCancelling(null)}
         >
-          <p>
-            El pedido libera su horario. Cancelar desde aquí no reembolsa solo: si corresponde, devuélvelo a
-            mano.
-          </p>
+          <p>El pedido libera su horario y al cliente le llega un correo avisándole.</p>
+          <p>{cancelRefundNote(cancelling, settings)}</p>
         </ConfirmDialog>
       )}
     </section>
@@ -629,6 +628,21 @@ function dayName(date: string, today: string): string {
   if (date === addDays(today, -1)) return 'Ayer';
   const d = formatLocalDate(date);
   return d.charAt(0).toUpperCase() + d.slice(1);
+}
+
+/** Qué pasa con el dinero si el equipo cancela ahora: la misma regla que cuando cancela el cliente. */
+function cancelRefundNote(o: AdminOrder, settings: Settings): string {
+  if (o.paidCents <= 0) return 'No hay pagos que devolver.';
+  const refund = refundOnCancel(
+    { createdAt: new Date(o.createdAt), slot: o.slot, paidCents: o.paidCents },
+    new Date(),
+    settings,
+  );
+  if (refund === 0)
+    return `Sin reembolso: faltan menos de ${settings.cancellationHours} h para la entrega o el pedido se hizo con menos anticipación (política). Si aun así quieres devolver algo, hazlo a mano.`;
+  return o.paymentMethod === 'mercadopago'
+    ? `Se le devuelven ${formatMXN(refund)} automáticamente por Mercado Pago.`
+    : `Hay que devolverle ${formatMXN(refund)} a mano por transferencia.`;
 }
 
 /** Mercado Pago se reembolsa solo al cancelar; la transferencia, o un reembolso que falló, se devuelve a mano. */
