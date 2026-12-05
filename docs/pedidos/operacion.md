@@ -117,7 +117,8 @@ Se manda desde `cuadrochicocafe@gmail.com`, hasta unos 500 correos al día. Todo
 6. **Cargar los datos** en Cloudflare (*Workers & Pages → cuadrochico-pedidos → Settings → Variables and
    Secrets → Add*, tipo **Secret**), o con `npx wrangler secret put NOMBRE` desde `apps/api`:
    - `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` y `GMAIL_REFRESH_TOKEN`.
-   - `MAIL_FROM` → `Cuadrochico <cuadrochicocafe@gmail.com>`.
+   - `MAIL_FROM` ya viene en `apps/api/wrangler.jsonc` (`Cuadrochico <cuadrochicocafe@gmail.com>`): no lo
+     agregues en el panel. Las variables de texto del panel se borran en cada publicación.
    - Opcional: `MAIL_REPLY_TO` si quieres que las respuestas lleguen a otro correo.
 7. **Probar:** haz un pedido de prueba con tu correo. En el admin, el historial del pedido debe decir
    `email_sent`; si dice `email_error`, ahí viene el motivo. Si dice que el permiso venció, repite el paso 5
@@ -132,8 +133,8 @@ Para quitarle el permiso a la app: myaccount.google.com/permissions con la cuent
 3. **Verificar el dominio:** en Resend, *Domains → Add domain*, y agrega en tu proveedor de DNS los registros
    que te da (SPF, DKIM). Espera a que diga *Verified*.
 4. **Crear la llave:** *API Keys → Create*, con permiso *Sending access*.
-5. **Cargar los datos:** `RESEND_API_KEY`, y `MAIL_FROM` con una dirección de ese dominio, por ejemplo
-   `Cuadrochico <pedidos@cuadrochico.mx>`.
+5. **Cargar los datos:** el secreto `RESEND_API_KEY`, y cambia `MAIL_FROM` en `apps/api/wrangler.jsonc` por
+   una dirección de ese dominio, por ejemplo `Cuadrochico <pedidos@cuadrochico.mx>`.
 6. **Cambiar de Gmail a Resend:** borra los tres secretos `GMAIL_*` en Cloudflare. Sin ellos se usa Resend.
 
 ### 5. Google Calendar (entregas con recordatorios a 72 h y 48 h)
