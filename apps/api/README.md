@@ -13,6 +13,8 @@ El contrato HTTP está en `packages/core/src/api.ts`.
 | `POST /api/orders`                                       | Valida, recotiza, verifica horario, aparta `unpaidHoldHours` y devuelve instrucciones de pago.          |
 | `GET /api/orders/:code?t=`                               | Pedido del cliente (token secreto). Código o token incorrecto → `not_found`.                            |
 | `POST /api/orders/:code/cancel?t=`                       | Cancela en plazo; si no se puede → `not_cancellable`.                                                   |
+| `POST /api/orders/:code/comprobante?t=`                  | El cliente sube su comprobante (JPG/PNG/WebP/PDF, ≤ 1.5 MB). Se guarda en D1; fuera de plazo → `proof`. |
+| `GET /api/admin/orders/:code/comprobante`                | El comprobante, para revisarlo antes de marcar pagado.                                                  |
 | `POST /api/webhooks/mercadopago`                         | Valida `x-signature`, consulta el pago y confirma el pedido.                                            |
 | `GET /api/admin/orders`, `PATCH /api/admin/orders/:code` | Admin con `Authorization: Bearer <sesión o ADMIN_TOKEN>`. Barista: solo listo/entregado.                |
 | `GET /api/staff`, `POST /api/staff/login`                | Nombres del equipo y login con PIN personal. Devuelve un token de sesión (14 días) para `/api/admin/*`. |
