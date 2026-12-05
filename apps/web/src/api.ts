@@ -1,7 +1,10 @@
 /** Cliente HTTP de la API. Solo usa los tipos del contrato en `@cuadrochico/core` (`api.ts`). */
 import type {
+  AdminConfigResponse,
   AdminOrder,
   AdminOrdersResponse,
+  AdminTestRequest,
+  AdminTestResponse,
   AdminUpdateOrderRequest,
   ApiError,
   AvailabilityResponse,
@@ -142,6 +145,13 @@ export const api = {
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 export const adminApi = {
+  config: (token: string) => request<AdminConfigResponse>('/api/admin/estado', { headers: bearer(token) }),
+  test: (token: string, body: AdminTestRequest) =>
+    request<AdminTestResponse>('/api/admin/estado/prueba', {
+      method: 'POST',
+      headers: bearer(token),
+      body: JSON.stringify(body),
+    }),
   orders: (token: string, from: string, to: string) =>
     request<AdminOrdersResponse>(`/api/admin/orders${q({ from, to })}`, { headers: bearer(token) }),
   /** El comprobante como Blob (lleva el token en el encabezado, así que no sirve una liga directa). */

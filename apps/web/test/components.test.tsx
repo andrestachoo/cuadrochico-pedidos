@@ -11,7 +11,7 @@ import {
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addLine, quoteCart } from '../src/order/cart';
-import { AdminPage } from '../src/pages/AdminPage';
+import { AdminPage, ConfigPanel } from '../src/pages/AdminPage';
 import { OrderView } from '../src/pages/OrderPage';
 import { Checkout } from '../src/shop/Checkout';
 import { EMPTY_CUSTOMER } from '../src/shop/customer';
@@ -593,5 +593,41 @@ describe('comprobante de transferencia', () => {
       />,
     );
     expect(document.body.textContent).not.toContain('comprobante');
+  });
+});
+
+describe('estado de la configuración (gerentes)', () => {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('carga al abrirse, muestra cada revisión y manda un correo de prueba', async () => {
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/admin/estado/prueba')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ channel: 'email', to: 'yo@ejemplo.com' });
+        return json({ ok: true, detail: 'Correo enviado a yo@ejemplo.com.' });
+      }
+      return json({
+        checks: [
+          { key: 'email', label: 'Correo a clientes', status: 'ok', detail: 'Gmail listo.' },
+          { key: 'transfer', label: 'Transferencia', status: 'off', detail: 'Falta la CLABE.' },
+        ],
+      });
+    });
+    vi.stubGlobal('fetch', f);
+    const { container } = render(<ConfigPanel token="t" />);
+    expect(f).not.toHaveBeenCalled();
+
+    const details = container.querySelector('details') as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    await waitFor(() => expect(screen.getByText('Correo a clientes')).toBeTruthy());
+    expect(screen.getByText('Falta la CLABE.')).toBeTruthy();
+    expect(screen.getByText('(apagado)', { exact: false })).toBeTruthy();
+
+    fireEvent.input(screen.getByLabelText('Mandar un correo de prueba a'), {
+      target: { value: 'yo@ejemplo.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Mandar correo de prueba' }));
+    await waitFor(() => expect(screen.getByText('Correo enviado a yo@ejemplo.com.')).toBeTruthy());
   });
 });

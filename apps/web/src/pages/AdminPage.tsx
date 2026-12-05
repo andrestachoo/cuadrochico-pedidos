@@ -1,7 +1,11 @@
 import {
   type AdminOrder,
+  type AdminTestRequest,
+  type AdminTestResponse,
   type AdminUpdateOrderRequest,
   addDays,
+  type ConfigCheck,
+  type ConfigStatus,
   chargeFor,
   formatMXN,
   localDate,
@@ -139,7 +143,112 @@ export function AdminPage({ settings, highlight = null }: { settings: Settings; 
         highlight={highlight}
         onUnauthorized={logout}
       />
+      {session.role === 'manager' && <ConfigPanel token={session.token} />}
     </div>
+  );
+}
+
+const CONFIG_ICON: Record<ConfigStatus, string> = { ok: '✅', warn: '⚠️', off: '⛔' };
+
+/** Para gerentes: qué está configurado (sin mostrar secretos) y mensajes de prueba. Se carga al abrirlo. */
+export function ConfigPanel({ token }: { token: string }) {
+  const [checks, setChecks] = useState<ConfigCheck[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [to, setTo] = useState('');
+  const [result, setResult] = useState<AdminTestResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    setError(null);
+    adminApi
+      .config(token)
+      .then((r) => setChecks(r.checks))
+      .catch((e: unknown) => setError(apiErrorMessage(toApiError(e))));
+  };
+  const test = async (body: AdminTestRequest) => {
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult(await adminApi.test(token, body));
+    } catch (e) {
+      setResult({ ok: false, detail: apiErrorMessage(toApiError(e)) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <details
+      class="s-config"
+      onToggle={(e) => {
+        if ((e.currentTarget as HTMLDetailsElement).open && !checks) load();
+      }}
+    >
+      <summary>Estado de la configuración</summary>
+      {!checks && !error && <p aria-live="polite">Revisando…</p>}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
+      {checks && (
+        <ul class="s-checks">
+          {checks.map((c) => (
+            <li key={c.key} class={`st-${c.status}`}>
+              <span aria-hidden="true">{CONFIG_ICON[c.status]}</span>
+              <span>
+                <strong>{c.label}</strong>
+                <span class="sr-only">
+                  {c.status === 'ok' ? ' (listo)' : c.status === 'warn' ? ' (revisar)' : ' (apagado)'}
+                </span>
+                <br />
+                {c.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {checks && (
+        <button type="button" class="s-btn sec" onClick={load}>
+          Volver a revisar
+        </button>
+      )}
+      <h3 class="s-sub">Probar avisos</h3>
+      <form
+        class="s-test"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void test({ channel: 'email', to: to.trim() });
+        }}
+      >
+        <label for="test-to">Mandar un correo de prueba a</label>
+        <input
+          id="test-to"
+          type="email"
+          required
+          autoComplete="email"
+          value={to}
+          onInput={(e) => setTo((e.target as HTMLInputElement).value)}
+          placeholder="tu@correo.com"
+        />
+        <button type="submit" class="s-btn" disabled={busy}>
+          Mandar correo de prueba
+        </button>
+      </form>
+      <button
+        type="button"
+        class="s-btn sec"
+        disabled={busy}
+        onClick={() => void test({ channel: 'telegram' })}
+      >
+        Mandar mensaje de prueba a Telegram
+      </button>
+      {result && (
+        <p class={result.ok ? 's-ok' : 'error'} role="status">
+          {result.detail}
+        </p>
+      )}
+    </details>
   );
 }
 

@@ -13,6 +13,11 @@ desde `apps/api` (`cd C:\...\Cuadrochico-Crew\apps\api`), con la sesión de Clou
 
 Cada paso es independiente. Ninguno rompe nada si todavía no se hace.
 
+**¿Cómo saber qué falta?** En `/admin`, con sesión de gerente, abre **Estado de la configuración** (abajo de
+los pedidos). Muestra cada pieza con ✅ lista, ⚠️ revisar o ⛔ apagada, y qué hacer en cada caso; nunca muestra
+claves ni contraseñas. Ahí mismo hay botones para **mandar un correo de prueba** a la dirección que escribas y
+**un mensaje de prueba a Telegram**: úsalos después de cargar cada secreto para confirmar que quedó bien.
+
 ### 1. Publicación automática
 
 **Qué hace:** cada vez que se une un PR a `main` y las pruebas pasan, GitHub publica solo. Ya no hace
