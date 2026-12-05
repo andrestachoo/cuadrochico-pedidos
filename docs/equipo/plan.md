@@ -52,12 +52,20 @@ Finanzas del Drive siguen siendo la fuente de los precios.
 - **Reglas** (`packages/core/src/inbox.ts`, con pruebas): validación de entradas, cantidades del conteo,
   texto de la actividad y lectura del CSV del Form.
 
-## Etapa 3 · Catálogo leído por el servidor
+## Etapa 3 · Catálogo leído por el servidor (hecha)
 
-- Hoy cada teléfono lee el catálogo (insumos, recetario, proveedores) del CSV publicado del Google Sheet.
-- El cron lo lee en el servidor, lo guarda en D1 y la app lo pide a la API: carga más rápido, funciona igual
-  sin conexión y un error de la hoja no rompe la app (se queda con la última versión buena).
-- Mismo patrón que los Excel de precios: la hoja manda, la app muestra cuándo se leyó y qué filas fallaron.
+- Antes cada teléfono pedía 8 pestañas del Google Sheet (insumos, preparaciones, tareas, relevo, horario,
+  parámetros, costos, temporada), con reintentos; con mala señal tardaba o se quedaba con la copia.
+- Ahora el cron las lee cada 15 minutos (`apps/api/src/catalog.ts`) y guarda en D1 (`team_catalog_tabs`) la
+  **última versión buena** de cada pestaña. La app las pide todas juntas a `GET /api/equipo/catalogo`.
+- Una lectura no se guarda si Google responde una página en vez del CSV, si falta la fila de encabezado o si
+  la pestaña quedó con menos filas de las esperadas (editada a medias). Se conserva la anterior y se guarda el
+  motivo (`packages/core/src/teamCatalog.ts`, con pruebas).
+- Los gerentes ven en el pie de la app «N pestañas de la hoja con problemas»; el detalle está en
+  *Diagnóstico*. Para no esperar al cron: `POST /api/equipo/catalogo/sincronizar` (gerentes).
+- Si el servidor no responde, la app lee la hoja directo como antes. La app sigue interpretando el CSV igual
+  que siempre, así que una pestaña nueva solo requiere agregarla en `packages/core/data/team-catalog.json` y en
+  `CSV` de `index.html`.
 
 ## Etapa 4 · La app del equipo en Cloudflare
 
