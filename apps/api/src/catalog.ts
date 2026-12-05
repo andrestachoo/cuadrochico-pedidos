@@ -4,6 +4,7 @@
  */
 import {
   type CatalogTabProblem,
+  catalogTabNeedsAlert,
   catalogTabProblem,
   catalogTabProblemMessage,
   catalogTabRows,
@@ -13,6 +14,7 @@ import {
   teamCatalogConfig,
 } from '@cuadrochico/core';
 import type { Env } from './env';
+import { notifyTeam } from './telegram';
 
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -24,6 +26,7 @@ interface TabRow {
   ok_at: string | null;
   tried_at: string | null;
   error: string;
+  alerted_at: string | null;
 }
 
 export interface CatalogSyncResult {
@@ -71,7 +74,38 @@ export async function syncCatalog(
     ).bind(tab.key, tab.gid, nowIso, error);
   });
   await env.DB.batch(statements);
+  if (result.failed.length) await alertStaleTabs(env, now);
   return result;
+}
+
+const fmt = (iso: string) =>
+  new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'America/Monterrey',
+    dateStyle: 'long',
+    timeStyle: 'short',
+  }).format(new Date(iso));
+
+/** Avisa al Telegram del equipo (una vez al día) las pestañas que llevan más de 24 h sin leerse bien. */
+async function alertStaleTabs(env: Env, now: Date): Promise<void> {
+  const { results } = await env.DB.prepare("SELECT * FROM team_catalog_tabs WHERE error != ''").all<TabRow>();
+  const stale = results.filter((r) =>
+    catalogTabNeedsAlert({ error: r.error, okAt: r.ok_at, alertedAt: r.alerted_at }, now),
+  );
+  if (!stale.length) return;
+  const lines = stale.map((r) => `• ${r.tab_key}: ${r.error} (última lectura buena: ${fmt(r.ok_at ?? '')})`);
+  const sent = await notifyTeam(
+    env,
+    `⚠️ La app del equipo no ha podido leer estas pestañas de la hoja en más de 24 h; sigue usando la última versión buena:\n${lines.join('\n')}\nRevisa que sigan publicadas y que la fila de encabezado no se haya movido.`,
+  );
+  if (!sent) return;
+  await env.DB.batch(
+    stale.map((r) =>
+      env.DB.prepare('UPDATE team_catalog_tabs SET alerted_at = ? WHERE tab_key = ?').bind(
+        now.toISOString(),
+        r.tab_key,
+      ),
+    ),
+  );
 }
 
 /** Todas las pestañas por gid (así la app las busca igual que en su lista de pestañas). */

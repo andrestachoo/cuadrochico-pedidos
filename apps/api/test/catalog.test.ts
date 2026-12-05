@@ -94,3 +94,20 @@ describe('POST /api/equipo/catalogo/sincronizar', () => {
     expect(body.failed).toEqual([]);
   });
 });
+
+describe('aviso de pestaña rota', () => {
+  it('avisa una vez al día si una pestaña lleva más de 24 h sin leerse', async () => {
+    fullSheet();
+    await runCron();
+    const old = new Date(Date.now() - 30 * 3600_000).toISOString();
+    await env.DB.prepare("UPDATE team_catalog_tabs SET ok_at = ? WHERE tab_key = 'horario'").bind(old).run();
+    delete out.catalog[gid('horario')];
+    out.telegram.length = 0;
+    await runCron();
+    const alerts = () => out.telegram.filter((t) => t.includes('no ha podido leer'));
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toMatch(/• horario: HTTP 404/);
+    await runCron();
+    expect(alerts()).toHaveLength(1);
+  });
+});

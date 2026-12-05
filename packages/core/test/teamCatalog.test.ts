@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  catalogTabNeedsAlert,
   catalogTabProblem,
   catalogTabProblemMessage,
   catalogTabRows,
@@ -66,5 +67,22 @@ describe('última versión buena de una pestaña', () => {
 
   it('una pestaña que puede venir vacía (temporada) es buena si tiene encabezado', () => {
     expect(catalogTabProblem('Ingrediente,Precio\n', { header: 'Ingrediente', minRows: 0 })).toBeNull();
+  });
+});
+
+describe('aviso de pestaña que dejó de leerse', () => {
+  const now = new Date('2026-12-05T12:00:00Z');
+  const h = (n: number) => new Date(now.getTime() - n * 3600_000).toISOString();
+
+  it('avisa si lleva más de 24 h fallando, y luego una vez al día', () => {
+    expect(catalogTabNeedsAlert({ error: 'HTTP 404', okAt: h(25), alertedAt: null }, now)).toBe(true);
+    expect(catalogTabNeedsAlert({ error: 'HTTP 404', okAt: h(30), alertedAt: h(5) }, now)).toBe(false);
+    expect(catalogTabNeedsAlert({ error: 'HTTP 404', okAt: h(60), alertedAt: h(24) }, now)).toBe(true);
+  });
+
+  it('no avisa si se leyó bien, si falla hace poco o si nunca se leyó', () => {
+    expect(catalogTabNeedsAlert({ error: '', okAt: h(30), alertedAt: null }, now)).toBe(false);
+    expect(catalogTabNeedsAlert({ error: 'HTTP 404', okAt: h(2), alertedAt: null }, now)).toBe(false);
+    expect(catalogTabNeedsAlert({ error: 'HTTP 404', okAt: null, alertedAt: null }, now)).toBe(false);
   });
 });

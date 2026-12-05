@@ -84,3 +84,21 @@ export interface TeamCatalogTabState {
 export interface TeamCatalogResponse {
   tabs: Record<string, TeamCatalogTabState>;
 }
+
+/** Horas que una pestaña puede fallar antes de avisar al equipo (y cada cuánto se repite el aviso). */
+export const CATALOG_STALE_HOURS = 24;
+
+/**
+ * Si hay que avisar que una pestaña dejó de leerse: falló la última vez, su última lectura buena tiene más
+ * de `CATALOG_STALE_HOURS` y no se ha avisado en ese mismo tiempo. Una pestaña que nunca se leyó bien no
+ * avisa (la app ya lo muestra a los gerentes); así un tropiezo al estrenar no manda falsas alarmas.
+ */
+export function catalogTabNeedsAlert(
+  tab: { error: string; okAt: string | null; alertedAt: string | null },
+  now: Date,
+): boolean {
+  if (!tab.error || !tab.okAt) return false;
+  const limit = CATALOG_STALE_HOURS * 3600_000;
+  if (now.getTime() - Date.parse(tab.okAt) < limit) return false;
+  return !tab.alertedAt || now.getTime() - Date.parse(tab.alertedAt) >= limit;
+}
