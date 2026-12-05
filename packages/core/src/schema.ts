@@ -152,10 +152,17 @@ export const SettingsSchema = z
         bank: z.string(),
         beneficiary: z.string(),
         clabe: z.string(),
+        /** El comprobante debe llegar al menos estas horas antes de la entrega; sin él, el pedido no se acepta. */
+        proofLeadHours: z.number().int().nonnegative().default(72),
       }),
       mercadopago: z.object({ enabled: z.boolean() }),
     }),
-    contact: z.object({ whatsapp: z.string(), instagram: z.string() }),
+    contact: z.object({
+      whatsapp: z.string(),
+      instagram: z.string(),
+      /** Correo público del negocio (p. ej. para mandar comprobantes). */
+      email: z.string().default(''),
+    }),
   })
   .superRefine((s, ctx) => {
     for (const key of ['discountTiers', 'leadTimeTiers'] as const) {

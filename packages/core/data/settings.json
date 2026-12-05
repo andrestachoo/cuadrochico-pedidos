@@ -42,7 +42,8 @@
       "enabled": true,
       "bank": "POR CONFIGURAR",
       "beneficiary": "POR CONFIGURAR",
-      "clabe": "000000000000000000"
+      "clabe": "000000000000000000",
+      "proofLeadHours": 72
     },
     "mercadopago": {
       "enabled": true
@@ -50,6 +51,7 @@
   },
   "contact": {
     "whatsapp": "",
-    "instagram": "cuadrochicocafe"
+    "instagram": "cuadrochicocafe",
+    "email": "cuadrochicocafe@gmail.com"
   }
 }

@@ -5,6 +5,7 @@ import { MenuSchema, SettingsSchema } from './schema';
 export * from './api';
 export * from './cancellation';
 export * from './pricing';
+export * from './proof';
 export * from './schedule';
 export * from './schema';
 export * from './team';
