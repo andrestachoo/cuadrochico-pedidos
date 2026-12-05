@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultSettings,
+  needsProofReminder,
   PROOF_MAX_BYTES,
   proofDeadline,
   proofProblemMessage,
@@ -109,5 +110,31 @@ describe('pasos a seguir después de transferir', () => {
     s.contact.email = '';
     const steps = transferNextSteps(s, { code: 'AB12', amount: '$1', deadline: 'x' });
     expect(steps[1]).toBe('Sube tu comprobante en la página de tu pedido.');
+  });
+});
+
+describe('recordatorio del comprobante', () => {
+  const now = new Date('2026-12-01T12:00:00Z');
+  const h = (n: number) => new Date(now.getTime() + n * 3600_000).toISOString();
+  const base = {
+    paymentMethod: 'transfer' as const,
+    status: 'pending_payment' as const,
+    createdAt: h(-9),
+    expiresAt: h(2),
+    proofUploadedAt: null,
+  };
+
+  it('toca cuando faltan 3 h o menos para vencer y no hay comprobante', () => {
+    expect(needsProofReminder(base, now)).toBe(true);
+    expect(needsProofReminder({ ...base, expiresAt: h(3) }, now)).toBe(true);
+    expect(needsProofReminder({ ...base, expiresAt: h(4) }, now)).toBe(false);
+    expect(needsProofReminder({ ...base, expiresAt: h(-1) }, now)).toBe(false);
+  });
+
+  it('no toca si ya subió comprobante, si no es transferencia, si ya no espera pago o si acaba de pedir', () => {
+    expect(needsProofReminder({ ...base, proofUploadedAt: h(-1) }, now)).toBe(false);
+    expect(needsProofReminder({ ...base, paymentMethod: 'mercadopago' }, now)).toBe(false);
+    expect(needsProofReminder({ ...base, status: 'confirmed' }, now)).toBe(false);
+    expect(needsProofReminder({ ...base, createdAt: h(-0.5) }, now)).toBe(false);
   });
 });

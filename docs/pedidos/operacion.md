@@ -143,13 +143,17 @@ debe poner sus notificaciones del calendario del equipo en 72 h y 48 h.
 
 ### Transferencias: revisar el comprobante
 
-1. Llega aviso a Telegram: «📎 Comprobante recibido · pedido …».
+1. Llega aviso a Telegram: «📎 Comprobante recibido · pedido …». En el admin, el filtro **Por revisar** junta
+   todos los que esperan revisión.
 2. En el admin, el pedido dice *Comprobante recibido*. Dale **Ver comprobante** y revisa monto, CLABE destino y
    concepto (el código del pedido). Si quieres, confírmalo en la app del banco.
 3. Si está bien, dale **Marcar pagado**. Al cliente le llega el correo «Recibimos tu pago».
 4. Si el cliente lo mandó por **Instagram o correo**, revísalo ahí y dale **Marcar pagado** igual. Si el pedido ya
    había vencido, un gerente lo puede confirmar de todos modos.
 5. Si el comprobante no sirve, escríbele al cliente: puede subir otro desde la misma liga.
+
+Si faltan 3 h para que venza un pedido y no ha llegado el comprobante, al cliente le llega un recordatorio
+por correo (una sola vez).
 
 Las transferencias solo se ofrecen si la entrega es en más de 74 h, y el comprobante tiene que llegar 72 h antes.
 Para cambiar las 72 h: `payments.transfer.proofLeadHours` en `packages/core/data/settings.json`.

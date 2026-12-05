@@ -1,5 +1,5 @@
 import { alertError } from './alerts';
-import { app, expireOverdue } from './app';
+import { app, expireOverdue, remindMissingProofs } from './app';
 import { syncCatalog } from './catalog';
 import type { Env } from './env';
 import { syncExcelPrices } from './excel';
@@ -9,13 +9,15 @@ export default {
   fetch: app.fetch,
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(
-      expireOverdue(env).then(
-        () => undefined,
-        async (err) => {
-          console.error('cron', err);
-          await alertError(env, 'cron de pedidos vencidos', err);
-        },
-      ),
+      expireOverdue(env)
+        .then(() => remindMissingProofs(env))
+        .then(
+          () => undefined,
+          async (err) => {
+            console.error('cron', err);
+            await alertError(env, 'cron de pedidos vencidos', err);
+          },
+        ),
     );
     // Independiente de lo anterior: si el Excel falla, los pedidos vencidos se procesan igual.
     ctx.waitUntil(

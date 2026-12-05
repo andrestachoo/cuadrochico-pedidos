@@ -10,7 +10,7 @@ import {
   type Settings,
 } from '@cuadrochico/core';
 import { calendarEnabled, deleteOrderEvent, upsertOrderEvent } from './calendar';
-import { orderCreatedMail, statusMail } from './customerMail';
+import { orderCreatedMail, proofReminderMail, statusMail } from './customerMail';
 import type { Env } from './env';
 import { type Mail, mailEnabled, sendMail } from './mail';
 import { refundPayment } from './mercadopago';
@@ -94,6 +94,11 @@ export async function onProofUploaded(env: Env, r: OrderRow, replaced: boolean):
     `📎 ${replaced ? 'Comprobante nuevo (reemplaza al anterior)' : 'Comprobante recibido'} ${summary(r)}
 Por cobrar ${formatMXN(r.due_now_cents)} por transferencia. Revísalo en el admin y confirma el pago.`,
   );
+}
+
+/** Cron: transferencias por vencer sin comprobante. Solo correo al cliente. */
+export async function onProofReminder(env: Env, rows: OrderRow[], settings: Settings): Promise<void> {
+  await Promise.all(rows.map((r) => mailCustomer(env, r.code, proofReminderMail(r, settings))));
 }
 
 /** Llamar cuando el admin cambia lo pagado sin cambiar el estado: el saldo del evento del calendario se actualiza. */

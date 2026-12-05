@@ -128,3 +128,36 @@ describe('POST /api/orders/:code/comprobante', () => {
     expect((await admin('/api/admin/orders/NOPE/comprobante')).status).toBe(404);
   });
 });
+
+describe('recordatorio del comprobante (cron)', () => {
+  async function nearExpiry() {
+    const { body } = await create();
+    const created = new Date(Date.now() - 10 * 3600_000).toISOString();
+    const expires = new Date(Date.now() + 2 * 3600_000).toISOString();
+    await env.DB.prepare('UPDATE orders SET created_at = ?, expires_at = ? WHERE code = ?')
+      .bind(created, expires, body.order.code)
+      .run();
+    return body;
+  }
+  const reminders = () => out.mails.filter((m) => m.subject.startsWith('Falta tu comprobante'));
+
+  it('le escribe una sola vez al cliente que no ha mandado su comprobante', async () => {
+    const body = await nearExpiry();
+    await runCron();
+    expect(reminders()).toHaveLength(1);
+    expect(reminders()[0]?.subject).toBe(`Falta tu comprobante · pedido ${body.order.code}`);
+    expect(reminders()[0]?.text).toMatch(/súbelo en la página de tu pedido o mándalo por Instagram/);
+    await runCron();
+    expect(reminders()).toHaveLength(1);
+  });
+
+  it('no le escribe si ya subió el comprobante', async () => {
+    const body = await nearExpiry();
+    await upload(body.order.code, body.accessToken);
+    await env.DB.prepare('UPDATE orders SET expires_at = ? WHERE code = ?')
+      .bind(new Date(Date.now() + 2 * 3600_000).toISOString(), body.order.code)
+      .run();
+    await runCron();
+    expect(reminders()).toHaveLength(0);
+  });
+});

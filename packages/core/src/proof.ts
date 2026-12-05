@@ -106,3 +106,27 @@ export function transferNextSteps(
     `Tu pedido queda aceptado cuando revisemos el comprobante. Mándalo antes del ${p.deadline}; si no llega a tiempo, el pedido vence y se libera el horario. Nunca puede llegar a menos de ${settings.payments.transfer.proofLeadHours} horas de la entrega.`,
   ];
 }
+
+/** Se le recuerda al cliente su comprobante cuando faltan estas horas para que venza el pedido. */
+export const PROOF_REMINDER_HOURS = 3;
+
+/**
+ * Si toca recordarle el comprobante: transferencia sin comprobante, a menos de `PROOF_REMINDER_HOURS`
+ * de vencer, y con al menos una hora desde que pidió (si el pedido nació casi vencido, no se le insiste).
+ */
+export function needsProofReminder(
+  order: {
+    paymentMethod: PaymentMethod;
+    status: OrderStatus;
+    createdAt: string;
+    expiresAt: string | null;
+    proofUploadedAt: string | null;
+  },
+  now: Date,
+): boolean {
+  if (order.paymentMethod !== 'transfer' || order.status !== 'pending_payment') return false;
+  if (order.proofUploadedAt || !order.expiresAt) return false;
+  const left = Date.parse(order.expiresAt) - now.getTime();
+  const age = now.getTime() - Date.parse(order.createdAt);
+  return left > 0 && left <= PROOF_REMINDER_HOURS * HOUR_MS && age >= HOUR_MS;
+}

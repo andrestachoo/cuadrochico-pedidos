@@ -14,10 +14,12 @@ import {
   deliveryInstant,
   localDate,
   NO_BOOKINGS,
+  needsProofReminder,
   OrderInputSchema,
   type OrderResponse,
   type OrderStatus,
   type PaymentInstructions,
+  PROOF_REMINDER_HOURS,
   proofProblemMessage,
   proofUploadProblem,
   quote,
@@ -36,7 +38,14 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { alertError } from './alerts';
 import { bookingsBetween, insertOrder, transition } from './db';
-import { onExpired, onOrderCreated, onPaymentUpdated, onProofUploaded, onStatusChanged } from './effects';
+import {
+  onExpired,
+  onOrderCreated,
+  onPaymentUpdated,
+  onProofReminder,
+  onProofUploaded,
+  onStatusChanged,
+} from './effects';
 import { type AppEnv, type Env, settingsFor } from './env';
 import { createPreference, feeCents, getPayment, toCents, verifySignature } from './mercadopago';
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
@@ -642,4 +651,44 @@ export async function expireOverdue(env: Env, now = new Date()): Promise<string[
     );
   await onExpired(env, results, settingsFor(env));
   return codes;
+}
+
+/** Cron: recuerda una sola vez el comprobante a las transferencias que están por vencer sin él. */
+export async function remindMissingProofs(env: Env, now = new Date()): Promise<string[]> {
+  const nowIso = now.toISOString();
+  const until = new Date(now.getTime() + PROOF_REMINDER_HOURS * 3600_000).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM orders o
+     WHERE status = 'pending_payment' AND payment_method = 'transfer' AND proof_uploaded_at IS NULL
+       AND expires_at > ? AND expires_at <= ?
+       AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.order_code = o.code AND e.type = 'proof_reminder')`,
+  )
+    .bind(nowIso, until)
+    .all<OrderRow>();
+  const due = results.filter((r) =>
+    needsProofReminder(
+      {
+        paymentMethod: r.payment_method,
+        status: r.status,
+        createdAt: r.created_at,
+        expiresAt: r.expires_at,
+        proofUploadedAt: r.proof_uploaded_at,
+      },
+      now,
+    ),
+  );
+  if (!due.length) return [];
+  // El evento va primero: si el correo tarda y el cron vuelve a correr, no se manda dos veces.
+  await env.DB.batch(
+    due.map((r) =>
+      env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
+        r.code,
+        nowIso,
+        'proof_reminder',
+        'recordatorio de comprobante al cliente',
+      ),
+    ),
+  );
+  await onProofReminder(env, due, settingsFor(env));
+  return due.map((r) => r.code);
 }

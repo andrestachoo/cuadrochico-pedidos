@@ -139,6 +139,30 @@ export function orderCreatedMail(
   return { to: r.customer_email, subject: `Tu pedido ${r.code} en Cuadrochico`, ...render(settings, blocks) };
 }
 
+/** Recordatorio: el pedido por transferencia está por vencer y aún no llega el comprobante. */
+export function proofReminderMail(r: OrderRow, settings: Settings): Mail {
+  const where = [
+    settings.contact.instagram ? `por Instagram a @${settings.contact.instagram}` : '',
+    settings.contact.email ? `por correo a ${settings.contact.email}` : '',
+  ].filter(Boolean);
+  const deadline = formatInstant(r.expires_at ?? r.created_at, settings.timezone);
+  const blocks: Block[] = [
+    { text: `Hola, ${firstName(r.customer_name)}.` },
+    {
+      text: `Aún no recibimos el comprobante de tu transferencia de ${formatMXN(r.due_now_cents)} para el pedido ${r.code}. Tu pedido queda aceptado cuando lo revisemos.`,
+    },
+    {
+      text: `Si ya transferiste, súbelo en la página de tu pedido${where.length ? ` o mándalo ${where.join(' o ')}` : ''} antes del ${deadline}. Si no llega a tiempo, el pedido vence y se libera el horario.`,
+    },
+    { text: SEE_FIRST(r.code) },
+  ];
+  return {
+    to: r.customer_email,
+    subject: `Falta tu comprobante · pedido ${r.code}`,
+    ...render(settings, blocks),
+  };
+}
+
 const SEE_FIRST = (code: string) =>
   `Para ver el detalle, abre la liga del correo «Tu pedido ${code} en Cuadrochico».`;
 
