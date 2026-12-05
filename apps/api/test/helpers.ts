@@ -5,12 +5,14 @@ import {
   defaultSettings,
   localDate,
   slotsFor,
+  teamCatalogConfig,
   zonedToUtc,
 } from '@cuadrochico/core';
 import { vi } from 'vitest';
 import { resetCalendarTokenCache } from '../src/calendar';
 import type { Env } from '../src/env';
 import worker from '../src/index';
+import { resetGmailTokenCache } from '../src/mail';
 import { hmacSha256Hex } from '../src/security';
 
 export const ADMIN_TOKEN = 'admin-token-de-prueba-123';
@@ -134,9 +136,17 @@ export interface Outbound {
   telegram: string[];
   mails: { from: string; to: string[]; subject: string; text: string; html: string }[];
   mailStatus: number;
+  /** Correos mandados por la API de Gmail, ya decodificados. */
+  gmail: { from: string; to: string; replyTo: string; subject: string; text: string; html: string }[];
+  gmailStatus: number;
+  gmailTokenRequests: number;
   /** CSV de la pestaña App del Excel publicada. */
   excelCsv: string;
   excelStatus: number;
+  /** CSV de respuestas del Google Form del buzón. */
+  inboxCsv: string;
+  /** CSV por gid de las pestañas del catálogo del equipo; sin entrada → 404. */
+  catalog: Record<string, string>;
   calendar: { method: string; url: string; body: Record<string, unknown> | null }[];
   tokenRequests: number;
   payments: Map<string, MpPayment>;
@@ -151,15 +161,55 @@ function b64urlDecode(s: string): Uint8Array {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
+/** Credenciales de Gmail de prueba (testEnv con `gmailEnv`). */
+export const GMAIL = { id: 'gmail-client', secret: 'gmail-secret', refresh: 'gmail-refresh' };
+export const gmailEnv = (over: Partial<Env> = {}) =>
+  testEnv({
+    GMAIL_CLIENT_ID: GMAIL.id,
+    GMAIL_CLIENT_SECRET: GMAIL.secret,
+    GMAIL_REFRESH_TOKEN: GMAIL.refresh,
+    MAIL_FROM: 'Cuadrochico Café <cuadrochicocafe@gmail.com>',
+    ...over,
+  });
+
+const utf8 = (b64: string) => new TextDecoder().decode(b64urlDecode(b64.replace(/\s+/g, '')));
+const unword = (h: string) => h.replace(/=\?UTF-8\?B\?([^?]+)\?=/g, (_, x: string) => utf8(x));
+
+/** Lo mínimo para leer el MIME que arma mail.ts: encabezados y las dos partes en base64. */
+function decodeMime(raw: string): Outbound['gmail'][number] {
+  const msg = utf8(raw);
+  const [head = '', ...rest] = msg.split('\r\n\r\n');
+  const h = (name: string) => unword(head.match(new RegExp(`^${name}: (.*)$`, 'mi'))?.[1] ?? '');
+  const body = rest.join('\r\n\r\n');
+  const part = (type: string) =>
+    utf8(
+      body.split(`Content-Type: ${type}; charset=UTF-8`)[1]?.split('\r\n\r\n')[1]?.split('\r\n--')[0] ?? '',
+    );
+  return {
+    from: h('From'),
+    to: h('To'),
+    replyTo: h('Reply-To'),
+    subject: h('Subject'),
+    text: part('text/plain'),
+    html: part('text/html'),
+  };
+}
+
 export function mockOutbound(): Outbound {
   resetCalendarTokenCache();
+  resetGmailTokenCache();
   const out: Outbound = {
     preferences: [],
     telegram: [],
     mails: [],
     mailStatus: 200,
+    gmail: [],
+    gmailStatus: 200,
+    gmailTokenRequests: 0,
     excelCsv: '',
     excelStatus: 200,
+    inboxCsv: 'Marca temporal,id,tipo,datos\n',
+    catalog: {},
     calendar: [],
     tokenRequests: 0,
     payments: new Map(),
@@ -201,11 +251,31 @@ export function mockOutbound(): Outbound {
       out.mails.push(JSON.parse(text) as Outbound['mails'][number]);
       return out.mailStatus === 200 ? json({ id: 'mail-1' }) : json({ message: 'rechazado' }, out.mailStatus);
     }
+    if (url.host === 'docs.google.com' && url.pathname.includes('/buzon/'))
+      return new Response(out.inboxCsv, { headers: { 'content-type': 'text/csv' } });
+    const gid = url.searchParams.get('gid') ?? '';
+    if (url.host === 'docs.google.com' && teamCatalogConfig.tabs.some((t) => t.gid === gid)) {
+      const csv = out.catalog[gid];
+      return csv === undefined
+        ? new Response('no', { status: 404 })
+        : new Response(csv, { headers: { 'content-type': 'text/csv' } });
+    }
     if (url.host === 'docs.google.com' && url.pathname.endsWith('/pub'))
       return new Response(out.excelCsv, { status: out.excelStatus, headers: { 'content-type': 'text/csv' } });
     if (url.host === 'oauth2.googleapis.com') {
+      const fd = await req.formData();
+      if (fd.get('grant_type') === 'refresh_token') {
+        out.gmailTokenRequests++;
+        const ok =
+          fd.get('client_id') === GMAIL.id &&
+          fd.get('client_secret') === GMAIL.secret &&
+          fd.get('refresh_token') === GMAIL.refresh;
+        return ok
+          ? json({ access_token: 'gmail-access', expires_in: 3599 })
+          : json({ error: 'invalid_grant' }, 400);
+      }
       out.tokenRequests++;
-      const assertion = String((await req.formData()).get('assertion') ?? '');
+      const assertion = String(fd.get('assertion') ?? '');
       const [h, c, s] = assertion.split('.');
       const ok = await crypto.subtle.verify(
         'RSASSA-PKCS1-v1_5',
@@ -226,6 +296,12 @@ export function mockOutbound(): Outbound {
       });
       if (req.headers.get('authorization') !== 'Bearer google-access-token') return json({}, 401);
       return out.calendarStatus === 204 ? new Response(null, { status: 204 }) : json({}, out.calendarStatus);
+    }
+    if (url.host === 'gmail.googleapis.com' && url.pathname === '/gmail/v1/users/me/messages/send') {
+      if (req.headers.get('authorization') !== 'Bearer gmail-access') return json({}, 401);
+      if (out.gmailStatus !== 200) return json({ error: { message: 'rechazado' } }, out.gmailStatus);
+      out.gmail.push(decodeMime((JSON.parse(text) as { raw: string }).raw));
+      return json({ id: 'msg-1' });
     }
     if (url.host === 'challenges.cloudflare.com') return json({ success: out.captchaOk });
     throw new Error(`fetch no simulado: ${req.method} ${req.url}`);
@@ -277,8 +353,8 @@ export async function signedWebhook(paymentId: string, secret = MP_WEBHOOK_SECRE
   );
 }
 
-export async function runCron(e: Env = testEnv()) {
+export async function runCron(e: Env = testEnv(), cron = '*/15 * * * *') {
   const ctx = createExecutionContext();
-  await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *', noRetry() {} }, e, ctx);
+  await worker.scheduled({ scheduledTime: Date.now(), cron, noRetry() {} }, e, ctx);
   await waitOnExecutionContext(ctx);
 }

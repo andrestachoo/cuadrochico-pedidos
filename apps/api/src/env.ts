@@ -16,7 +16,14 @@ export interface Env {
   TRANSFER_CLABE?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
-  /** Correos al cliente con Resend. MAIL_FROM: remitente de un dominio verificado, p. ej. "Cuadrochico <pedidos@dominio.mx>". */
+  /**
+   * Correos al cliente. Con los tres GMAIL_* se mandan desde la cuenta de Gmail que dio el permiso (gratis,
+   * mientras no haya dominio); si no, con Resend (RESEND_API_KEY + MAIL_FROM de un dominio verificado).
+   * MAIL_FROM: remitente, p. ej. "Cuadrochico <cuadrochicocafe@gmail.com>" o "Cuadrochico <pedidos@dominio.mx>".
+   */
+  GMAIL_CLIENT_ID?: string;
+  GMAIL_CLIENT_SECRET?: string;
+  GMAIL_REFRESH_TOKEN?: string;
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
   /** Opcional: a dónde llegan las respuestas del cliente. */
@@ -24,6 +31,8 @@ export interface Env {
   TURNSTILE_SECRET?: string;
   /** Pestaña App de cada Excel (Finanzas CC, Finanzas Cocina) publicada como CSV, separadas por espacio o coma. */
   EXCEL_PRICES_CSV_URL?: string;
+  /** Respuestas del Google Form del buzón (CSV publicado). Mientras haya celulares con la versión anterior, el cron las importa. */
+  TEAM_INBOX_FORM_CSV_URL?: string;
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
   GOOGLE_CALENDAR_ID?: string;
 }
@@ -47,6 +56,7 @@ export function settingsFor(env: Env): Settings {
         bank: bank ?? '',
         beneficiary: beneficiary ?? '',
         clabe: clabe ?? '',
+        proofLeadHours: s.payments.transfer.proofLeadHours,
       },
       mercadopago: {
         enabled: s.payments.mercadopago.enabled && !!env.MP_ACCESS_TOKEN && !!env.MP_WEBHOOK_SECRET,

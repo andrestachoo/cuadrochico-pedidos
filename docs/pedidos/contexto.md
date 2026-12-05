@@ -39,6 +39,15 @@ Sin investigación directa con clientes todavía **[SUPUESTO]**. Antes de invert
 - **Anticipación según tamaño:** hasta 24 bebidas, 48 h; de 25 en adelante, una semana (168 h). La web explica por qué cambian las fechas al pasar de 24.
 - **Capacidad de producción:** sin límite por ahora. El código de capacidad se conserva (`capacity: null` en settings) por si se necesita después.
 - **Forma de pago:** el cliente elige entre anticipo del 50 % o liquidar el 100 %. Se cobra ese monto por Mercado Pago o transferencia.
+- **Comprobante de transferencia** (decisión del dueño, dic. 2026):
+  - El pedido por transferencia **no se acepta hasta que el equipo revisa el comprobante**.
+  - El comprobante debe llegar **al menos 72 h antes de la entrega** (`payments.transfer.proofLeadHours`). Por eso la
+    web no ofrece transferencia para entregas a menos de 74 h (72 h + 2 h para pagar); ahí queda Mercado Pago.
+  - El horario se aparta `unpaidHoldHours` (12 h) o hasta el límite de 72 h, lo que pase primero. Si no llega el
+    comprobante, el pedido vence solo.
+  - El cliente lo sube en la página de su pedido (foto, captura o PDF; la web reduce las fotos) o lo manda por
+    Instagram o al correo de Cuadrochico. Al subirlo, el pedido ya no vence mientras se revisa.
+  - Después de pedir, la página, el correo y la pantalla del pedido dicen los pasos a seguir (`transferNextSteps`).
 - **Cancelación:**
   - Se puede cancelar desde la página del pedido hasta 72 h antes de la hora de entrega.
   - Si se cancela a tiempo se devuelve todo lo pagado, con cualquier método (decisión del dueño: no se descuenta la comisión).

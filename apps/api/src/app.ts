@@ -1,5 +1,7 @@
 import {
+  type AdminConfigResponse,
   type AdminOrdersResponse,
+  type AdminTestResponse,
   type ApiError,
   type AvailabilityResponse,
   addDays,
@@ -11,12 +13,17 @@ import {
   checkSlot,
   dayAvailability,
   defaultMenu,
+  deliveryInstant,
   localDate,
   NO_BOOKINGS,
+  needsProofReminder,
   OrderInputSchema,
   type OrderResponse,
   type OrderStatus,
   type PaymentInstructions,
+  PROOF_REMINDER_HOURS,
+  proofProblemMessage,
+  proofUploadProblem,
   quote,
   quoteErrorMessage,
   type Settings,
@@ -24,19 +31,32 @@ import {
   type StaffLoginResponse,
   slotProblemMessage,
   toPublicSettings,
+  transferExpiresAt,
+  transferProblem,
+  transferTooLateMessage,
 } from '@cuadrochico/core';
 import { type Context, Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { alertError } from './alerts';
+import { configChecks } from './config';
 import { bookingsBetween, insertOrder, transition } from './db';
-import { onExpired, onOrderCreated, onPaymentUpdated, onStatusChanged } from './effects';
+import {
+  onExpired,
+  onOrderCreated,
+  onPaymentUpdated,
+  onProofReminder,
+  onProofUploaded,
+  onStatusChanged,
+} from './effects';
 import { type AppEnv, type Env, settingsFor } from './env';
+import { sendMail } from './mail';
 import { createPreference, feeCents, getPayment, toCents, verifySignature } from './mercadopago';
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
 import { newAccessToken, newOrderCode, safeEqual, sha256Hex } from './security';
 import { actorFor, login, publicStaff } from './staff';
 import { TEAM_APP_ORIGIN, team } from './team';
+import { notifyTeam } from './telegram';
 import { verifyTurnstile } from './turnstile';
 
 type C = Context<AppEnv>;
@@ -183,10 +203,19 @@ app.post('/api/orders', async (c) => {
     : NO_BOOKINGS;
   const problem = checkSlot(date, time, qv.drinks, now, settings, booked);
   if (problem) return slotError(problem);
+  if (input.paymentMethod === 'transfer' && transferProblem(input.slot, now, settings))
+    return fail(c, 400, {
+      error: 'validation',
+      issues: [{ path: 'paymentMethod', message: transferTooLateMessage(settings) }],
+    });
 
   const code = await uniqueCode(env.DB);
   const accessToken = newAccessToken();
-  const expiresAt = new Date(now.getTime() + settings.unpaidHoldHours * 3600_000).toISOString();
+  const expiresAt = (
+    input.paymentMethod === 'transfer'
+      ? transferExpiresAt(now, input.slot, settings)
+      : new Date(now.getTime() + settings.unpaidHoldHours * 3600_000)
+  ).toISOString();
   const { dueNowCents } = chargeFor(qv, input.paymentPlan);
   const origin = new URL(c.req.url).origin;
   const orderUrl = `${origin}/pedido/${code}?t=${accessToken}`;
@@ -238,6 +267,7 @@ app.post('/api/orders', async (c) => {
     notes: input.notes,
     mp_checkout_url: checkoutUrl,
     mp_payment_id: null,
+    proof_uploaded_at: null,
   };
 
   if (!(await insertOrder(env.DB, row, qv.lines, settings.capacity, now))) {
@@ -258,6 +288,62 @@ app.get('/api/orders/:code', async (c) => {
   if (!row) return fail(c, 404, { error: 'not_found' });
   const settings = settingsFor(c.env);
   const body: OrderResponse = { order: toPublicOrder(row, settings), payment: paymentFor(row, settings) };
+  return c.json(body);
+});
+
+/**
+ * El cliente sube su comprobante de transferencia. Se guarda el último que suba. El pedido sigue esperando
+ * pago (lo confirma el equipo al revisarlo), pero su apartado se recorre a la entrega para que no venza.
+ */
+app.post('/api/orders/:code/comprobante', async (c) => {
+  const row = await orderWithToken(c);
+  if (!row) return fail(c, 404, { error: 'not_found' });
+  const settings = settingsFor(c.env);
+  const now = new Date();
+  const contentType = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  const declared = Number(c.req.header('content-length') ?? '0');
+  const order = {
+    paymentMethod: row.payment_method,
+    status: row.status,
+    slot: { date: row.slot_date, time: row.slot_time },
+    expiresAt: row.proof_uploaded_at ? null : row.expires_at,
+  };
+  const proofFail = (problem: NonNullable<ReturnType<typeof proofUploadProblem>>) =>
+    fail(c, 409, { error: 'proof', problem, message: proofProblemMessage(problem, settings) });
+  // Antes de leer el cuerpo: así un archivo enorme o un pedido fuera de plazo no se descarga completo.
+  const early = proofUploadProblem(order, { contentType, size: declared || 1 }, now, settings);
+  if (early) return proofFail(early);
+  const data = await c.req.arrayBuffer();
+  const problem = proofUploadProblem(order, { contentType, size: data.byteLength }, now, settings);
+  if (problem) return proofFail(problem);
+
+  const nowIso = now.toISOString();
+  const deliveryIso = deliveryInstant(order.slot, settings).toISOString();
+  const replaced = !!row.proof_uploaded_at;
+  const [, upd] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO order_proofs (order_code, uploaded_at, content_type, size, data) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (order_code) DO UPDATE SET uploaded_at = excluded.uploaded_at,
+         content_type = excluded.content_type, size = excluded.size, data = excluded.data`,
+    ).bind(row.code, nowIso, contentType, data.byteLength, data),
+    c.env.DB.prepare(
+      `UPDATE orders SET proof_uploaded_at = ?, expires_at = MAX(COALESCE(expires_at, ''), ?), updated_at = ?
+       WHERE code = ? AND status = 'pending_payment'`,
+    ).bind(nowIso, deliveryIso, nowIso, row.code),
+    c.env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
+      row.code,
+      nowIso,
+      'proof',
+      `${replaced ? 'comprobante reemplazado' : 'comprobante subido'} (${contentType}, ${Math.round(data.byteLength / 1000)} KB)`,
+    ),
+  ]);
+  if (!upd || upd.meta.changes === 0) return proofFail('invalid_status');
+  const updated = (await getOrder(c.env.DB, row.code)) ?? row;
+  background(c, onProofUploaded(c.env, updated, replaced));
+  const body: OrderResponse = {
+    order: toPublicOrder(updated, settings, now),
+    payment: paymentFor(updated, settings),
+  };
   return c.json(body);
 });
 
@@ -525,6 +611,72 @@ app.patch('/api/admin/orders/:code', async (c) => {
   return c.json({ order: toAdminOrder(current, events.get(code) ?? [], settings) });
 });
 
+// ---------- Estado de la configuración (gerentes)
+
+const managerOnly = (c: C) =>
+  c.get('actor').role === 'manager'
+    ? null
+    : fail(c, 403, { error: 'forbidden', message: 'Solo un gerente puede ver la configuración.' });
+
+app.get('/api/admin/estado', async (c) => {
+  const denied = managerOnly(c);
+  if (denied) return denied;
+  const body: AdminConfigResponse = { checks: await configChecks(c.env) };
+  return c.json(body);
+});
+
+const AdminTestSchema = z.discriminatedUnion('channel', [
+  z.object({ channel: z.literal('telegram') }),
+  z.object({ channel: z.literal('email'), to: z.email('correo no válido') }),
+]);
+
+/** Manda un mensaje de prueba para confirmar que Telegram o el correo quedaron bien configurados. */
+app.post('/api/admin/estado/prueba', async (c) => {
+  const denied = managerOnly(c);
+  if (denied) return denied;
+  const parsed = AdminTestSchema.safeParse(await c.req.json().catch(() => undefined));
+  if (!parsed.success) return fail(c, 400, { error: 'validation', issues: zodIssues(parsed.error) });
+  const who = c.get('actor').name;
+  let body: AdminTestResponse;
+  if (parsed.data.channel === 'telegram') {
+    const ok = await notifyTeam(c.env, `🧪 Mensaje de prueba de ${who}: los avisos del equipo funcionan.`);
+    body = {
+      ok,
+      detail: ok
+        ? 'Listo: revisa el chat del equipo en Telegram.'
+        : 'No se pudo mandar. Revisa TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID, y que el bot esté en el grupo.',
+    };
+  } else {
+    const problem = await sendMail(c.env, {
+      to: parsed.data.to,
+      subject: 'Correo de prueba · Cuadrochico',
+      text: `Este es un correo de prueba que mandó ${who} desde el admin de pedidos. Si te llegó, los correos a clientes funcionan.`,
+      html: `<p>Este es un correo de prueba que mandó ${who.replace(/[<>&"']/g, '')} desde el admin de pedidos.</p><p>Si te llegó, los correos a clientes funcionan.</p>`,
+    });
+    body = problem
+      ? { ok: false, detail: `No se pudo mandar: ${problem}` }
+      : { ok: true, detail: `Listo: revisa la bandeja de ${parsed.data.to} (y la carpeta de spam).` };
+  }
+  return c.json(body);
+});
+
+/** El comprobante que subió el cliente, para que el equipo lo revise antes de confirmar el pago. */
+app.get('/api/admin/orders/:code/comprobante', async (c) => {
+  const proof = await c.env.DB.prepare('SELECT content_type, data FROM order_proofs WHERE order_code = ?')
+    .bind(c.req.param('code').toUpperCase())
+    .first<{ content_type: string; data: ArrayBuffer | number[] }>();
+  if (!proof) return fail(c, 404, { error: 'not_found' });
+  const bytes = proof.data instanceof ArrayBuffer ? new Uint8Array(proof.data) : new Uint8Array(proof.data);
+  return new Response(bytes, {
+    headers: {
+      'content-type': proof.content_type,
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'content-disposition': 'inline',
+    },
+  });
+});
+
 app.all('/api/*', (c) => fail(c, 404, { error: 'not_found' }));
 
 // Todo lo demás es la app web (con fallback SPA). Sin ASSETS (pruebas, web sin compilar) responde 404.
@@ -553,4 +705,44 @@ export async function expireOverdue(env: Env, now = new Date()): Promise<string[
     );
   await onExpired(env, results, settingsFor(env));
   return codes;
+}
+
+/** Cron: recuerda una sola vez el comprobante a las transferencias que están por vencer sin él. */
+export async function remindMissingProofs(env: Env, now = new Date()): Promise<string[]> {
+  const nowIso = now.toISOString();
+  const until = new Date(now.getTime() + PROOF_REMINDER_HOURS * 3600_000).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM orders o
+     WHERE status = 'pending_payment' AND payment_method = 'transfer' AND proof_uploaded_at IS NULL
+       AND expires_at > ? AND expires_at <= ?
+       AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.order_code = o.code AND e.type = 'proof_reminder')`,
+  )
+    .bind(nowIso, until)
+    .all<OrderRow>();
+  const due = results.filter((r) =>
+    needsProofReminder(
+      {
+        paymentMethod: r.payment_method,
+        status: r.status,
+        createdAt: r.created_at,
+        expiresAt: r.expires_at,
+        proofUploadedAt: r.proof_uploaded_at,
+      },
+      now,
+    ),
+  );
+  if (!due.length) return [];
+  // El evento va primero: si el correo tarda y el cron vuelve a correr, no se manda dos veces.
+  await env.DB.batch(
+    due.map((r) =>
+      env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
+        r.code,
+        nowIso,
+        'proof_reminder',
+        'recordatorio de comprobante al cliente',
+      ),
+    ),
+  );
+  await onProofReminder(env, due, settingsFor(env));
+  return due.map((r) => r.code);
 }

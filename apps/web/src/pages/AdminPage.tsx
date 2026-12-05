@@ -1,7 +1,11 @@
 import {
   type AdminOrder,
+  type AdminTestRequest,
+  type AdminTestResponse,
   type AdminUpdateOrderRequest,
   addDays,
+  type ConfigCheck,
+  type ConfigStatus,
   chargeFor,
   formatMXN,
   localDate,
@@ -14,7 +18,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ApiRequestError, adminApi, apiErrorMessage, staffApi, toApiError } from '../api';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { formatLocalDate, plural } from '../lib';
+import { formatInstant, formatLocalDate, plural } from '../lib';
 import {
   IconAlert,
   IconBag,
@@ -139,7 +143,112 @@ export function AdminPage({ settings, highlight = null }: { settings: Settings; 
         highlight={highlight}
         onUnauthorized={logout}
       />
+      {session.role === 'manager' && <ConfigPanel token={session.token} />}
     </div>
+  );
+}
+
+const CONFIG_ICON: Record<ConfigStatus, string> = { ok: '✅', warn: '⚠️', off: '⛔' };
+
+/** Para gerentes: qué está configurado (sin mostrar secretos) y mensajes de prueba. Se carga al abrirlo. */
+export function ConfigPanel({ token }: { token: string }) {
+  const [checks, setChecks] = useState<ConfigCheck[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [to, setTo] = useState('');
+  const [result, setResult] = useState<AdminTestResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    setError(null);
+    adminApi
+      .config(token)
+      .then((r) => setChecks(r.checks))
+      .catch((e: unknown) => setError(apiErrorMessage(toApiError(e))));
+  };
+  const test = async (body: AdminTestRequest) => {
+    setBusy(true);
+    setResult(null);
+    try {
+      setResult(await adminApi.test(token, body));
+    } catch (e) {
+      setResult({ ok: false, detail: apiErrorMessage(toApiError(e)) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <details
+      class="s-config"
+      onToggle={(e) => {
+        if ((e.currentTarget as HTMLDetailsElement).open && !checks) load();
+      }}
+    >
+      <summary>Estado de la configuración</summary>
+      {!checks && !error && <p aria-live="polite">Revisando…</p>}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
+      {checks && (
+        <ul class="s-checks">
+          {checks.map((c) => (
+            <li key={c.key} class={`st-${c.status}`}>
+              <span aria-hidden="true">{CONFIG_ICON[c.status]}</span>
+              <span>
+                <strong>{c.label}</strong>
+                <span class="sr-only">
+                  {c.status === 'ok' ? ' (listo)' : c.status === 'warn' ? ' (revisar)' : ' (apagado)'}
+                </span>
+                <br />
+                {c.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {checks && (
+        <button type="button" class="s-btn sec" onClick={load}>
+          Volver a revisar
+        </button>
+      )}
+      <h3 class="s-sub">Probar avisos</h3>
+      <form
+        class="s-test"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void test({ channel: 'email', to: to.trim() });
+        }}
+      >
+        <label for="test-to">Mandar un correo de prueba a</label>
+        <input
+          id="test-to"
+          type="email"
+          required
+          autoComplete="email"
+          value={to}
+          onInput={(e) => setTo((e.target as HTMLInputElement).value)}
+          placeholder="tu@correo.com"
+        />
+        <button type="submit" class="s-btn" disabled={busy}>
+          Mandar correo de prueba
+        </button>
+      </form>
+      <button
+        type="button"
+        class="s-btn sec"
+        disabled={busy}
+        onClick={() => void test({ channel: 'telegram' })}
+      >
+        Mandar mensaje de prueba a Telegram
+      </button>
+      {result && (
+        <p class={result.ok ? 's-ok' : 'error'} role="status">
+          {result.detail}
+        </p>
+      )}
+    </details>
   );
 }
 
@@ -262,7 +371,7 @@ const CLOSED: readonly OrderStatus[] = ['completed', 'cancelled', 'expired'];
 const owes = (o: AdminOrder) =>
   o.status !== 'cancelled' && o.status !== 'expired' && o.paidCents < o.quote.totalCents;
 
-type Filter = 'active' | 'owes' | 'confirmed' | 'ready' | 'completed' | 'cancelled' | 'all';
+type Filter = 'active' | 'owes' | 'proof' | 'confirmed' | 'ready' | 'completed' | 'cancelled' | 'all';
 
 const FILTERS: {
   id: Filter;
@@ -279,6 +388,13 @@ const FILTERS: {
     match: (o) => !CLOSED.includes(o.status),
   },
   { id: 'owes', label: 'Falta pagar', tone: 'owe', icon: IconPay, match: owes },
+  {
+    id: 'proof',
+    label: 'Por revisar',
+    tone: 'owe',
+    icon: IconPay,
+    match: (o) => o.status === 'pending_payment' && !!o.proof?.uploadedAt,
+  },
   {
     id: 'confirmed',
     label: 'Por preparar',
@@ -476,6 +592,8 @@ function Orders({ token, manager, settings, highlight, onUnauthorized }: OrdersP
                   busy={busy}
                   onUpdate={update}
                   onCancel={() => setCancelling(o)}
+                  loadProof={() => adminApi.proof(token, o.code)}
+                  timeZone={settings.timezone}
                 />
               </li>
             ))}
@@ -540,6 +658,69 @@ function payment(o: AdminOrder): { tone: 'paid' | 'partial' | 'none'; text: stri
   };
 }
 
+/** Comprobante de una transferencia pendiente: si ya llegó, se puede ver aquí antes de marcar pagado. */
+function ProofStatus({
+  proof,
+  loadProof,
+  timeZone,
+}: {
+  proof: NonNullable<AdminOrder['proof']>;
+  loadProof: () => Promise<Blob>;
+  timeZone: string;
+}) {
+  const [file, setFile] = useState<{ url: string; pdf: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => () => file && URL.revokeObjectURL(file.url), [file]);
+  if (!proof.uploadedAt)
+    return (
+      <p class="s-proof none">
+        Sin comprobante · debe llegar antes del {formatInstant(proof.deadline, timeZone)}. Si lo mandó por
+        Instagram o correo, revísalo ahí.
+      </p>
+    );
+  const open = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const blob = await loadProof();
+      setFile({ url: URL.createObjectURL(blob), pdf: blob.type === 'application/pdf' });
+    } catch {
+      setError('No se pudo abrir el comprobante. Intenta de nuevo.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <div class="s-proof ok">
+      <p>
+        📎 Comprobante recibido el {formatInstant(proof.uploadedAt, timeZone)}. Revísalo y, si está bien,
+        márcalo pagado.
+      </p>
+      {!file && (
+        <button type="button" class="s-btn sec" disabled={loading} onClick={open}>
+          {loading ? 'Abriendo…' : 'Ver comprobante'}
+        </button>
+      )}
+      {file &&
+        (file.pdf ? (
+          <a class="s-btn sec" href={file.url} target="_blank" rel="noopener noreferrer">
+            Abrir PDF del comprobante
+          </a>
+        ) : (
+          <a href={file.url} target="_blank" rel="noopener noreferrer">
+            <img class="s-proof-img" src={file.url} alt="Comprobante de transferencia del cliente" />
+          </a>
+        ))}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function OrderCard({
   order: o,
   overdue,
@@ -547,8 +728,12 @@ function OrderCard({
   busy,
   onUpdate,
   onCancel,
+  loadProof,
+  timeZone,
 }: {
   order: AdminOrder;
+  loadProof: () => Promise<Blob>;
+  timeZone: string;
   overdue: boolean;
   /** Un barista solo ve "Marcar listo" y "Marcar entregado". */
   manager: boolean;
@@ -608,6 +793,10 @@ function OrderCard({
             <span class="s-meth"> · {o.paymentMethod === 'transfer' ? 'Transferencia' : 'Mercado Pago'}</span>
           </span>
         </p>
+      )}
+
+      {o.status === 'pending_payment' && o.proof && (
+        <ProofStatus proof={o.proof} loadProof={loadProof} timeZone={timeZone} />
       )}
 
       {o.notes && (

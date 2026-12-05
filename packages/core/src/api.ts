@@ -4,6 +4,7 @@
  */
 import type { CancelProblem } from './cancellation';
 import type { Quote } from './pricing';
+import type { ProofProblem } from './proof';
 import type { DayAvailability, SlotProblem } from './schedule';
 import type { Menu, OrderInputRaw, PaymentMethod, PaymentPlan, Settings } from './schema';
 
@@ -25,14 +26,14 @@ export const ACTIVE_STATUSES: readonly OrderStatus[] = ['pending_payment', 'conf
 
 /** Configuración visible para el cliente: sin datos bancarios (se dan solo al crear un pedido). */
 export type PublicSettings = Omit<Settings, 'payments'> & {
-  payments: { transfer: { enabled: boolean }; mercadopago: { enabled: boolean } };
+  payments: { transfer: { enabled: boolean; proofLeadHours: number }; mercadopago: { enabled: boolean } };
 };
 
 export function toPublicSettings(s: Settings): PublicSettings {
   return {
     ...s,
     payments: {
-      transfer: { enabled: s.payments.transfer.enabled },
+      transfer: { enabled: s.payments.transfer.enabled, proofLeadHours: s.payments.transfer.proofLeadHours },
       mercadopago: { enabled: s.payments.mercadopago.enabled },
     },
   };
@@ -79,6 +80,12 @@ export interface PublicOrder {
   quote: Quote;
   paidCents: number;
   notes: string;
+  /** Solo transferencias: el comprobante que subió el cliente (null si aún no) y hasta cuándo puede mandarlo. */
+  proof: {
+    uploadedAt: string | null;
+    /** Límite para que llegue el comprobante (ISO UTC): el menor entre el apartado y `proofLeadHours` antes de la entrega. */
+    deadline: string;
+  } | null;
   /** Calculado por el servidor con `cancelProblem()` al responder. El texto de la política sale de `cancellationPolicyText()`. */
   cancellation: {
     /** `false` si se creó con menos de `cancellationHours` de anticipación: no se cancela ni se reembolsa. */
@@ -102,6 +109,11 @@ export interface OrderResponse {
   payment: PaymentInstructions | null;
 }
 
+// POST /api/orders/:code/comprobante?t=token — cuerpo: el archivo (image/jpeg|png|webp o application/pdf,
+// hasta PROOF_MAX_BYTES). Responde OrderResponse. El pedido sigue en `pending_payment` hasta que el equipo lo
+// revise, pero ya no vence. 409 { error: 'proof' } si no se puede (plazo, estado, tipo o tamaño).
+// GET /api/admin/orders/:code/comprobante — el archivo, para el equipo.
+
 // POST /api/orders/:code/cancel?t=token — el cliente cancela en plazo. Responde OrderResponse.
 // El servidor pasa el pedido a `cancelled`, avisa al equipo por Telegram y reembolsa Mercado Pago solo (transferencia, a mano).
 
@@ -112,6 +124,7 @@ export type ApiError =
   | { error: 'slot'; problem: SlotProblem; message: string }
   | { error: 'captcha'; message: string }
   | { error: 'not_cancellable'; problem: CancelProblem; message: string }
+  | { error: 'proof'; problem: ProofProblem; message: string }
   | { error: 'not_found' }
   | { error: 'unauthorized' }
   | { error: 'forbidden'; message: string }
@@ -167,4 +180,27 @@ export interface AdminUpdateOrderRequest {
   /** Monto total recibido hasta ahora (p. ej. al confirmar una transferencia). */
   paidCents?: number;
   note?: string;
+}
+
+// ---------- Estado de la configuración (solo gerentes). Dice qué está listo, nunca el valor de un secreto.
+
+export type ConfigStatus = 'ok' | 'warn' | 'off';
+export interface ConfigCheck {
+  key: string;
+  label: string;
+  status: ConfigStatus;
+  /** Qué falta o qué pasó la última vez, en español. */
+  detail: string;
+}
+
+// GET /api/admin/estado
+export interface AdminConfigResponse {
+  checks: ConfigCheck[];
+}
+
+// POST /api/admin/estado/prueba — manda un mensaje de prueba. Responde { ok, detail }.
+export type AdminTestRequest = { channel: 'telegram' } | { channel: 'email'; to: string };
+export interface AdminTestResponse {
+  ok: boolean;
+  detail: string;
 }

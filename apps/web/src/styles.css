@@ -352,6 +352,132 @@ input[aria-invalid="true"] {
   outline-offset: 2px;
 }
 
+.option.disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ---------- Comprobante de transferencia */
+
+.steps {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.3rem;
+}
+
+.steps li {
+  margin-bottom: 0.45rem;
+  line-height: 1.45;
+}
+
+.proof-title {
+  margin: 0.75rem 0 0.4rem;
+}
+
+.proof-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.5rem;
+  cursor: pointer;
+}
+
+.proof-btn.is-busy {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.proof-input:focus-visible + .proof-btn {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.proof-ok {
+  border-left: 4px solid var(--ok);
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.s-proof {
+  margin: 0.5rem 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  background: var(--paper);
+}
+
+.s-proof p {
+  margin: 0 0 0.4rem;
+}
+
+.s-proof.none {
+  border-left: 4px solid var(--st-pending, #9a4a00);
+}
+
+.s-proof.ok {
+  border-left: 4px solid var(--ok);
+}
+
+.s-proof-img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin-top: 0.4rem;
+  border-radius: 6px;
+  border: 1px solid #ddd;
+}
+
+.s-config {
+  margin: 2rem 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.s-config summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.s-checks {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+}
+
+.s-checks li {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.4;
+  font-size: 0.95rem;
+}
+
+.s-sub {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.s-test {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.s-test input {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.s-ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+
 /* ---------- Catálogo */
 
 .hero {
@@ -2027,4 +2153,20 @@ html.staff .s-cust a {
     animation: none;
     transition: none;
   }
+}
+
+/* Aviso de privacidad */
+.legal h1 {
+  font-size: 1.6rem;
+  margin-top: 0;
+}
+.legal h2 {
+  font-size: 1.1rem;
+  margin: 1.4rem 0 0.4rem;
+}
+.legal ul {
+  padding-left: 1.2rem;
+}
+.legal li {
+  margin: 0.25rem 0;
 }

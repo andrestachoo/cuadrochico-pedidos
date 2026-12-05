@@ -44,10 +44,10 @@ Estado al 27 nov 2026. Léelo junto con `CLAUDE.md` y `docs/pedidos/contexto.md`
   - consultar `GET /v1/payments/:id` y, si `approved` y el monto es suficiente, pasar el pedido a `confirmed`.
 - **Transferencia:** se responden los datos bancarios y el código como concepto; el equipo confirma el pago desde admin.
 - **Avisos al equipo:** bot de Telegram (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) cuando hay un pedido nuevo, pagado o cancelado (con el monto a devolver). Si falta configuración, no se manda y no se rompe nada.
-- **Correos al cliente** (`RESEND_API_KEY`, `MAIL_FROM`, opcional `MAIL_REPLY_TO`) con Resend:
+- **Correos al cliente** desde el Gmail de Cuadrochico (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`) o, con dominio propio, con Resend (`RESEND_API_KEY`); `MAIL_FROM` y opcional `MAIL_REPLY_TO` en los dos casos:
   - al crear el pedido se manda la liga `/pedido/:code?t=` (el token solo existe en ese momento), lo que pidió y cómo pagar;
   - después se avisa cuando se confirma el pago, cuando está listo, si se cancela o si vence. Esos avisos remiten al primer correo.
-  - Cada envío queda en el historial del pedido (`email_sent` / `email_error`). Si falta configuración o Resend falla, no rompe el pedido.
+  - Cada envío queda en el historial del pedido (`email_sent` / `email_error`). Si falta configuración o el envío falla, no rompe el pedido.
 - **Google Calendar** (`GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CALENDAR_ID`): un evento por pedido confirmado a la hora de entrega, con recordatorios a 72 h y 48 h; se borra si se cancela o vence. Si falla, no rompe el pedido.
 - **Cancelación:** `POST /api/orders/:code/cancel?t=` con `cancelProblem()`; el reembolso se hace a mano y el admin muestra `refundCents`.
 - **Cron trigger:** expira los pedidos `pending_payment` vencidos.

@@ -8,7 +8,13 @@ export function toCoreSettings(s: PublicSettings): Settings {
   return {
     ...s,
     payments: {
-      transfer: { enabled: s.payments.transfer.enabled, bank: '', beneficiary: '', clabe: '' },
+      transfer: {
+        enabled: s.payments.transfer.enabled,
+        bank: '',
+        beneficiary: '',
+        clabe: '',
+        proofLeadHours: s.payments.transfer.proofLeadHours,
+      },
       mercadopago: { enabled: s.payments.mercadopago.enabled },
     },
   };

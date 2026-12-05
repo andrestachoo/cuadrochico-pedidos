@@ -33,6 +33,11 @@ const expectedQuote = (input: ReturnType<typeof orderInput>) => {
   return q.value;
 };
 
+async function getPublic(code: string, token: string) {
+  const res = await call(`/api/orders/${code}?t=${token}`);
+  return ((await res.json()) as OrderResponse).order;
+}
+
 async function create(input = orderInput(), e = testEnv()) {
   const res = await call('/api/orders', { method: 'POST', json: input }, e);
   return { res, body: (await res.json()) as CreateOrderResponse & ApiError };
@@ -42,14 +47,20 @@ describe('GET /api/catalog', () => {
   it('reporta métodos de pago habilitados sin exponer datos bancarios', async () => {
     const body = (await (await call('/api/catalog')).json()) as CatalogResponse;
     expect(body.menu.items.length).toBeGreaterThan(0);
-    expect(body.settings.payments).toEqual({ transfer: { enabled: true }, mercadopago: { enabled: true } });
+    expect(body.settings.payments).toEqual({
+      transfer: { enabled: true, proofLeadHours: 72 },
+      mercadopago: { enabled: true },
+    });
     expect(JSON.stringify(body)).not.toContain('012345678901234567');
   });
 
   it('desactiva transferencia y Mercado Pago si faltan sus secretos', async () => {
     const e = testEnv({ TRANSFER_CLABE: undefined, MP_WEBHOOK_SECRET: undefined });
     const body = (await (await call('/api/catalog', {}, e)).json()) as CatalogResponse;
-    expect(body.settings.payments).toEqual({ transfer: { enabled: false }, mercadopago: { enabled: false } });
+    expect(body.settings.payments).toEqual({
+      transfer: { enabled: false, proofLeadHours: 72 },
+      mercadopago: { enabled: false },
+    });
   });
 });
 
@@ -232,8 +243,14 @@ describe('POST /api/orders/:code/cancel', () => {
   });
 
   it('no cancela un pedido creado con menos de 72 h de anticipación', async () => {
-    const { res: created, body } = await create(orderInput({ slot: slotBetween(50, 70) }));
+    // Por transferencia ya no se puede pedir a menos de 72 h: se simula moviendo la entrega después de crearlo.
+    const { res: created, body: first } = await create();
     expect(created.status).toBe(201);
+    const near = slotBetween(50, 70);
+    await env.DB.prepare('UPDATE orders SET slot_date = ?, slot_time = ? WHERE code = ?')
+      .bind(near.date, near.time, first.order.code)
+      .run();
+    const body = { ...first, order: await getPublic(first.order.code, first.accessToken) };
     expect(body.order.cancellation).toEqual({ refundable: false, deadline: null, canCancelNow: false });
     const res = await cancel(body.order.code, body.accessToken);
     expect(res.status).toBe(409);

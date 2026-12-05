@@ -11,6 +11,8 @@ import {
   type Settings,
   type SlotProblem,
   slotProblemMessage,
+  transferProblem,
+  transferTooLateMessage,
 } from '@cuadrochico/core';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { apiErrorMessage } from '../api';
@@ -55,7 +57,10 @@ interface Props {
 }
 
 const METHOD_TEXT: Record<PaymentMethod, { title: string; detail: string }> = {
-  transfer: { title: 'Transferencia SPEI', detail: 'Te damos la CLABE al confirmar. Sin comisión.' },
+  transfer: {
+    title: 'Transferencia SPEI',
+    detail: 'Sin comisión. Te damos la CLABE al confirmar y aceptamos tu pedido al recibir tu comprobante.',
+  },
   mercadopago: { title: 'Mercado Pago', detail: 'Tarjeta, OXXO o SPEI.' },
 };
 
@@ -89,7 +94,15 @@ export function Checkout(props: Props) {
   const day = days.find((d) => d.date === pickedDate && !d.problem);
   const customerErrors = validateCustomer(draft);
   const methods = (['transfer', 'mercadopago'] as const).filter((m) => settings.payments[m].enabled);
-  const issues = checkoutIssues({ slot, customerErrors, plan, method });
+  // La transferencia necesita tiempo para que llegue el comprobante antes de la entrega.
+  const transferLate = !!slot && transferProblem(slot, now ?? new Date(), settings) !== null;
+  const usable = (m: PaymentMethod) => !(m === 'transfer' && transferLate);
+  const issues = checkoutIssues({
+    slot,
+    customerErrors,
+    plan,
+    method: method && usable(method) ? method : null,
+  });
   const show = (f: CheckoutField) => tried && issues.includes(f);
   const charge = plan ? chargeFor(quote, plan) : null;
   const notice = slot ? nonRefundableNotice(slot, now ?? new Date(), settings) : null;
@@ -107,6 +120,11 @@ export function Checkout(props: Props) {
   useEffect(() => {
     if (only && method !== only) props.onMethod(only);
   }, [only]);
+  // Si cambió la fecha y ya no da tiempo de transferir, pasa a la otra forma de pago (si hay).
+  useEffect(() => {
+    if (method === 'transfer' && transferLate && methods.includes('mercadopago'))
+      props.onMethod('mercadopago');
+  }, [transferLate]);
 
   const pickDate = (date: string) => {
     setPickedDate(date);
@@ -273,6 +291,12 @@ export function Checkout(props: Props) {
         <h3 id="data-title">
           <span class="num">2</span> Tus datos
         </h3>
+        <p class="muted small">
+          Solo los usamos para tu pedido.{' '}
+          <a href="/privacidad" target="_blank" rel="noopener">
+            Aviso de privacidad
+          </a>
+        </p>
         {field('name', 'Nombre', { autoComplete: 'name', maxLength: 80 })}
         {field(
           'phone',
@@ -337,20 +361,29 @@ export function Checkout(props: Props) {
               <legend class="sub">Forma de pago</legend>
               <div class="cards">
                 {methods.map((m) => (
-                  <label key={m} class="option">
+                  <label key={m} class={`option${usable(m) ? '' : ' disabled'}`}>
                     <input
                       type="radio"
                       name="method"
-                      checked={method === m}
+                      checked={method === m && usable(m)}
+                      disabled={!usable(m)}
+                      aria-describedby={usable(m) ? undefined : 'transfer-late'}
                       onChange={() => props.onMethod(m)}
                     />
                     <span>
                       <strong>{METHOD_TEXT[m].title}</strong>
-                      <span class="muted small">{METHOD_TEXT[m].detail}</span>
+                      <span class="muted small">
+                        {usable(m) ? METHOD_TEXT[m].detail : 'No disponible para esta fecha.'}
+                      </span>
                     </span>
                   </label>
                 ))}
               </div>
+              {transferLate && methods.includes('transfer') && (
+                <p id="transfer-late" class="notice" role="status">
+                  {transferTooLateMessage(settings)}
+                </p>
+              )}
               {show('method') && <p class="field-error">Elige cómo quieres pagar.</p>}
             </fieldset>
           </>

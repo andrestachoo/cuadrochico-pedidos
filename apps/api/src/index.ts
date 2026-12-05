@@ -1,19 +1,36 @@
 import { alertError } from './alerts';
-import { app, expireOverdue } from './app';
+import { app, expireOverdue, remindMissingProofs } from './app';
+import { syncCatalog } from './catalog';
 import type { Env } from './env';
 import { syncExcelPrices } from './excel';
+import { importFormEntries } from './inbox';
+import { DAILY_SUMMARY_CRON, sendDailySummary } from './summary';
 
 export default {
   fetch: app.fetch,
-  async scheduled(_controller, env, ctx) {
+  async scheduled(controller, env, ctx) {
+    if (controller.cron === DAILY_SUMMARY_CRON) {
+      ctx.waitUntil(
+        sendDailySummary(env).then(
+          () => undefined,
+          async (err) => {
+            console.error('resumen', err);
+            await alertError(env, 'resumen diario', err);
+          },
+        ),
+      );
+      return;
+    }
     ctx.waitUntil(
-      expireOverdue(env).then(
-        () => undefined,
-        async (err) => {
-          console.error('cron', err);
-          await alertError(env, 'cron de pedidos vencidos', err);
-        },
-      ),
+      expireOverdue(env)
+        .then(() => remindMissingProofs(env))
+        .then(
+          () => undefined,
+          async (err) => {
+            console.error('cron', err);
+            await alertError(env, 'cron de pedidos vencidos', err);
+          },
+        ),
     );
     // Independiente de lo anterior: si el Excel falla, los pedidos vencidos se procesan igual.
     ctx.waitUntil(
@@ -22,6 +39,25 @@ export default {
         async (err) => {
           console.error('excel', err);
           await alertError(env, 'lectura del Excel de precios', err);
+        },
+      ),
+    );
+    // Una pestaña que falla no se avisa: conserva su última versión buena y la app muestra el motivo.
+    ctx.waitUntil(
+      syncCatalog(env).then(
+        () => undefined,
+        async (err) => {
+          console.error('catalogo', err);
+          await alertError(env, 'lectura del catálogo del equipo', err);
+        },
+      ),
+    );
+    ctx.waitUntil(
+      importFormEntries(env).then(
+        () => undefined,
+        async (err) => {
+          console.error('buzon', err);
+          await alertError(env, 'lectura del buzón del Google Form', err);
         },
       ),
     );
