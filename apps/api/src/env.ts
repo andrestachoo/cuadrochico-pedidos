@@ -31,6 +31,8 @@ export interface Env {
   TURNSTILE_SECRET?: string;
   /** Pestaña App de cada Excel (Finanzas CC, Finanzas Cocina) publicada como CSV, separadas por espacio o coma. */
   EXCEL_PRICES_CSV_URL?: string;
+  /** Respuestas del Google Form del buzón (CSV publicado). Mientras haya celulares con la versión anterior, el cron las importa. */
+  TEAM_INBOX_FORM_CSV_URL?: string;
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
   GOOGLE_CALENDAR_ID?: string;
 }

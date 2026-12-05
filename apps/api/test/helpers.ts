@@ -5,6 +5,7 @@ import {
   defaultSettings,
   localDate,
   slotsFor,
+  teamCatalogConfig,
   zonedToUtc,
 } from '@cuadrochico/core';
 import { vi } from 'vitest';
@@ -142,6 +143,10 @@ export interface Outbound {
   /** CSV de la pestaña App del Excel publicada. */
   excelCsv: string;
   excelStatus: number;
+  /** CSV de respuestas del Google Form del buzón. */
+  inboxCsv: string;
+  /** CSV por gid de las pestañas del catálogo del equipo; sin entrada → 404. */
+  catalog: Record<string, string>;
   calendar: { method: string; url: string; body: Record<string, unknown> | null }[];
   tokenRequests: number;
   payments: Map<string, MpPayment>;
@@ -203,6 +208,8 @@ export function mockOutbound(): Outbound {
     gmailTokenRequests: 0,
     excelCsv: '',
     excelStatus: 200,
+    inboxCsv: 'Marca temporal,id,tipo,datos\n',
+    catalog: {},
     calendar: [],
     tokenRequests: 0,
     payments: new Map(),
@@ -243,6 +250,15 @@ export function mockOutbound(): Outbound {
       if (req.headers.get('authorization') !== 'Bearer re_prueba') return json({ message: 'bad key' }, 401);
       out.mails.push(JSON.parse(text) as Outbound['mails'][number]);
       return out.mailStatus === 200 ? json({ id: 'mail-1' }) : json({ message: 'rechazado' }, out.mailStatus);
+    }
+    if (url.host === 'docs.google.com' && url.pathname.includes('/buzon/'))
+      return new Response(out.inboxCsv, { headers: { 'content-type': 'text/csv' } });
+    const gid = url.searchParams.get('gid') ?? '';
+    if (url.host === 'docs.google.com' && teamCatalogConfig.tabs.some((t) => t.gid === gid)) {
+      const csv = out.catalog[gid];
+      return csv === undefined
+        ? new Response('no', { status: 404 })
+        : new Response(csv, { headers: { 'content-type': 'text/csv' } });
     }
     if (url.host === 'docs.google.com' && url.pathname.endsWith('/pub'))
       return new Response(out.excelCsv, { status: out.excelStatus, headers: { 'content-type': 'text/csv' } });

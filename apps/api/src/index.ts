@@ -1,7 +1,9 @@
 import { alertError } from './alerts';
 import { app, expireOverdue } from './app';
+import { syncCatalog } from './catalog';
 import type { Env } from './env';
 import { syncExcelPrices } from './excel';
+import { importFormEntries } from './inbox';
 
 export default {
   fetch: app.fetch,
@@ -22,6 +24,25 @@ export default {
         async (err) => {
           console.error('excel', err);
           await alertError(env, 'lectura del Excel de precios', err);
+        },
+      ),
+    );
+    // Una pestaña que falla no se avisa: conserva su última versión buena y la app muestra el motivo.
+    ctx.waitUntil(
+      syncCatalog(env).then(
+        () => undefined,
+        async (err) => {
+          console.error('catalogo', err);
+          await alertError(env, 'lectura del catálogo del equipo', err);
+        },
+      ),
+    );
+    ctx.waitUntil(
+      importFormEntries(env).then(
+        () => undefined,
+        async (err) => {
+          console.error('buzon', err);
+          await alertError(env, 'lectura del buzón del Google Form', err);
         },
       ),
     );

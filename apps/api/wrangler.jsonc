@@ -20,6 +20,10 @@
       "migrations_dir": "migrations"
     }
   ],
+  // No son secretos: el CSV de respuestas del buzón ya es público (lo lee la app del equipo).
+  "vars": {
+    "TEAM_INBOX_FORM_CSV_URL": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTZvLnwScq_XwswZov0mubidTnB9Z4FFwN_etMaIYWIkUhrXfAu-RWQRxmbGdN1hSJ7-J4K3slpkjq/pub?output=csv"
+  },
   // Cada 15 minutos expira los pedidos sin pagar que ya vencieron.
   "triggers": { "crons": ["*/15 * * * *"] },
   "observability": { "enabled": true }

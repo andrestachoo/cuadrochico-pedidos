@@ -104,6 +104,40 @@ describe('precios del Excel', () => {
     ]);
   });
 
+  it('entiende la hoja con coma decimal y punto de miles (como las de Finanzas)', () => {
+    expect(parseAmount('$3.000,00', ',')).toBe(3000);
+    expect(parseAmount('$130.000,00', ',')).toBe(130000);
+    expect(parseAmount('41,8', ',')).toBe(41.8);
+    expect(parseAmount('1.500', ',')).toBe(1500);
+    expect(parseAmount('$ -', ',')).toBeNull();
+    expect(parseAmount('1.5.0', ',')).toBeNull();
+    const csv = [
+      'Insumo,Precio,Cantidad,Unidad,Proveedor',
+      'Vaso y tapa,"$3.000,00",1000,pza,',
+      'Lata y etiqueta,"$130.000,00",15000,pza,',
+      'Leche entera,"$36,33",1500,ml,Alpura',
+      'Jarabe simple,"41,8",2000,ml,Preparado',
+    ].join('\n');
+    expect(parseExcelPrices(csv).rows.map((r) => [r.name, r.price, r.qty])).toEqual([
+      ['Vaso y tapa', 3000, 1000],
+      ['Lata y etiqueta', 130000, 15000],
+      ['Leche entera', 36.33, 1500],
+      ['Jarabe simple', 41.8, 2000],
+    ]);
+  });
+
+  it('con punto decimal, una hoja con miles en coma sigue igual', () => {
+    const csv = [
+      'Insumo,Precio,Cantidad,Unidad',
+      'Lata,"$130,000.00","15,000",pza',
+      'Leche,$36.33,1500,ml',
+    ].join('\n');
+    expect(parseExcelPrices(csv).rows.map((r) => [r.price, r.qty])).toEqual([
+      [130000, 15000],
+      [36.33, 1500],
+    ]);
+  });
+
   it('falla si la pestaña no tiene el encabezado esperado', () => {
     expect(() => parseExcelPrices('Concepto,Proveedor\nCafé,Avenamar')).toThrow(/encabezado/);
   });

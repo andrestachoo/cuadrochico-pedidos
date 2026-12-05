@@ -35,7 +35,9 @@ describe('alertas de errores', () => {
 
   it('si el cron falla, avisa', async () => {
     await runCron(testEnv({ DB: undefined as unknown as D1Database }));
-    expect(alerts()).toHaveLength(1);
-    expect(alerts()[0]).toContain('cron de pedidos vencidos');
+    // Sin base de datos fallan los pedidos vencidos y el catálogo del equipo: cada tarea avisa por separado.
+    expect(alerts()).toHaveLength(2);
+    expect(alerts().join('\n')).toContain('cron de pedidos vencidos');
+    expect(alerts().join('\n')).toContain('lectura del catálogo del equipo');
   });
 });
