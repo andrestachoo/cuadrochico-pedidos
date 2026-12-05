@@ -1,7 +1,17 @@
 import { env } from 'cloudflare:test';
 import type { CreateOrderResponse, OrderResponse } from '@cuadrochico/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { admin, call, mockOutbound, type Outbound, orderInput, runCron, testEnv } from './helpers';
+import {
+  admin,
+  call,
+  GMAIL,
+  gmailEnv,
+  mockOutbound,
+  type Outbound,
+  orderInput,
+  runCron,
+  testEnv,
+} from './helpers';
 
 let out: Outbound;
 beforeEach(() => {
@@ -114,5 +124,57 @@ describe('correo al cliente', () => {
     });
     expect(res.status).toBe(200);
     expect(out.mails).toHaveLength(1);
+  });
+});
+
+describe('correo desde Gmail (sin dominio propio)', () => {
+  it('con el permiso de Gmail manda por Gmail, con acentos y la liga, aunque también haya Resend', async () => {
+    const created = await create(
+      orderInput({ customer: { name: 'Ana López', phone: '81 1234 5678', email: 'ana@example.com' } }),
+      gmailEnv({ MAIL_REPLY_TO: 'hola@cuadrochico.test' }),
+    );
+    const code = created.order.code;
+    expect(out.mails).toHaveLength(0);
+    expect(out.gmail).toHaveLength(1);
+    const m = out.gmail[0];
+    expect(m?.from).toBe('Cuadrochico Café <cuadrochicocafe@gmail.com>');
+    expect(m?.to).toBe('ana@example.com');
+    expect(m?.replyTo).toBe('hola@cuadrochico.test');
+    expect(m?.subject).toBe(`Tu pedido ${code} en Cuadrochico`);
+    const url = `https://pedidos.test/pedido/${code}?t=${created.accessToken}`;
+    expect(m?.text).toContain(url);
+    expect(m?.text).toContain('Hola, Ana.');
+    expect(m?.html).toContain(`href="${url}"`);
+    expect(await events(code)).toContainEqual({ type: 'email_sent', detail: m?.subject });
+  });
+
+  it('pide el acceso una vez y lo reusa', async () => {
+    const created = await create(orderInput(), gmailEnv());
+    await admin(
+      `/api/admin/orders/${created.order.code}`,
+      { method: 'PATCH', json: { status: 'ready' } },
+      gmailEnv(),
+    );
+    expect(out.gmail.map((m) => m.subject)).toEqual([
+      `Tu pedido ${created.order.code} en Cuadrochico`,
+      `Tu pedido ${created.order.code} está listo`,
+    ]);
+    expect(out.gmailTokenRequests).toBe(1);
+  });
+
+  it('si el permiso venció, el pedido se crea igual y el motivo dice qué hacer', async () => {
+    const created = await create(orderInput(), gmailEnv({ GMAIL_REFRESH_TOKEN: 'otro' }));
+    expect(created.order.code).toBeTruthy();
+    const ev = await events(created.order.code);
+    expect(ev.find((e) => e.type === 'email_error')?.detail).toContain('GMAIL_REFRESH_TOKEN');
+    expect(GMAIL.refresh).not.toBe('otro');
+  });
+
+  it('si Gmail rechaza el correo queda registrado', async () => {
+    out.gmailStatus = 429;
+    const created = await create(orderInput(), gmailEnv());
+    expect((await events(created.order.code)).find((e) => e.type === 'email_error')?.detail).toContain(
+      'Gmail 429',
+    );
   });
 });

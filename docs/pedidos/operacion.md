@@ -86,17 +86,50 @@ fallara, el cliente ve un enlace para pedir por chat.
 pagar. También recibe un aviso cuando se confirma el pago, cuando está listo, si se cancela o si vence.
 Sin esto, el cliente solo ve la liga en pantalla y, si la pierde, no la puede recuperar.
 
+Hay dos formas. Si están las dos, se usa Gmail.
+
+#### 4a. Desde el Gmail de Cuadrochico (gratis, sin dominio)
+
+Se manda desde `cuadrochicocafe@gmail.com`, hasta unos 500 correos al día. Todo se hace **con esa cuenta**.
+
+1. **Proyecto de Google Cloud:** entra a console.cloud.google.com. Usa el proyecto del calendario o crea
+   uno nuevo, por ejemplo «Cuadrochico».
+2. **Activar Gmail:** *APIs y servicios → Biblioteca*, busca **Gmail API** y dale **Habilitar**.
+3. **Pantalla de consentimiento** (*Google Auth Platform* o *Pantalla de consentimiento de OAuth*):
+   - Tipo de usuario **Externo**. Nombre de la app: «Cuadrochico». Correo de soporte: el de Cuadrochico.
+   - En *Acceso a los datos* agrega el permiso `https://www.googleapis.com/auth/gmail.send`.
+   - En *Público*, dale **Publicar app** («En producción»). Si se queda «En prueba», el permiso vence
+     cada 7 días y los correos dejan de salir. No hace falta que Google la verifique.
+4. **Credencial:** *Clientes → Crear cliente* (o *Credenciales → Crear credenciales → ID de cliente de
+   OAuth*), tipo **Aplicación web**. En *URI de redireccionamiento autorizados* agrega
+   `https://developers.google.com/oauthplayground`. Copia el **ID de cliente** y el **Secreto**.
+5. **Dar el permiso una vez:** entra a developers.google.com/oauthplayground.
+   - Engrane (arriba a la derecha) → marca **Use your own OAuth credentials** y pega el ID y el secreto.
+   - En *Step 1*, escribe `https://www.googleapis.com/auth/gmail.send` en el cuadro de abajo y dale
+     **Authorize APIs**. Entra con la cuenta de Cuadrochico. Si dice «Google no verificó esta app»:
+     *Configuración avanzada → Ir a Cuadrochico* y **Permitir**.
+   - En *Step 2*, dale **Exchange authorization code for tokens** y copia el **Refresh token**.
+6. **Cargar los datos** en Cloudflare (*Workers & Pages → cuadrochico-pedidos → Settings → Variables and
+   Secrets → Add*, tipo **Secret**), o con `npx wrangler secret put NOMBRE` desde `apps/api`:
+   - `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` y `GMAIL_REFRESH_TOKEN`.
+   - `MAIL_FROM` → `Cuadrochico <cuadrochicocafe@gmail.com>`.
+   - Opcional: `MAIL_REPLY_TO` si quieres que las respuestas lleguen a otro correo.
+7. **Probar:** haz un pedido de prueba con tu correo. En el admin, el historial del pedido debe decir
+   `email_sent`; si dice `email_error`, ahí viene el motivo. Si dice que el permiso venció, repite el paso 5
+   y cambia solo `GMAIL_REFRESH_TOKEN`.
+
+Para quitarle el permiso a la app: myaccount.google.com/permissions con la cuenta de Cuadrochico.
+
+#### 4b. Con Resend (cuando haya dominio propio)
+
 1. **Dominio:** se necesita un dominio propio (por ejemplo `cuadrochico.mx`). Con `@gmail.com` no se puede.
 2. **Cuenta de Resend:** crea una cuenta en resend.com (gratis hasta 3,000 correos al mes).
 3. **Verificar el dominio:** en Resend, *Domains → Add domain*, y agrega en tu proveedor de DNS los registros
    que te da (SPF, DKIM). Espera a que diga *Verified*.
 4. **Crear la llave:** *API Keys → Create*, con permiso *Sending access*.
-5. **Cargar los datos:**
-   - `npx wrangler secret put RESEND_API_KEY`
-   - `npx wrangler secret put MAIL_FROM` → por ejemplo `Cuadrochico <pedidos@cuadrochico.mx>`
-   - Opcional: `npx wrangler secret put MAIL_REPLY_TO` → el correo donde quieres recibir las respuestas.
-6. **Probar:** haz un pedido de prueba con tu correo. En el admin, el historial del pedido debe decir
-   `email_sent`; si dice `email_error`, ahí viene el motivo.
+5. **Cargar los datos:** `RESEND_API_KEY`, y `MAIL_FROM` con una dirección de ese dominio, por ejemplo
+   `Cuadrochico <pedidos@cuadrochico.mx>`.
+6. **Cambiar de Gmail a Resend:** borra los tres secretos `GMAIL_*` en Cloudflare. Sin ellos se usa Resend.
 
 ### 5. Google Calendar (entregas con recordatorios a 72 h y 48 h)
 
