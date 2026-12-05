@@ -262,7 +262,7 @@ const CLOSED: readonly OrderStatus[] = ['completed', 'cancelled', 'expired'];
 const owes = (o: AdminOrder) =>
   o.status !== 'cancelled' && o.status !== 'expired' && o.paidCents < o.quote.totalCents;
 
-type Filter = 'active' | 'owes' | 'confirmed' | 'ready' | 'completed' | 'cancelled' | 'all';
+type Filter = 'active' | 'owes' | 'proof' | 'confirmed' | 'ready' | 'completed' | 'cancelled' | 'all';
 
 const FILTERS: {
   id: Filter;
@@ -279,6 +279,13 @@ const FILTERS: {
     match: (o) => !CLOSED.includes(o.status),
   },
   { id: 'owes', label: 'Falta pagar', tone: 'owe', icon: IconPay, match: owes },
+  {
+    id: 'proof',
+    label: 'Por revisar',
+    tone: 'owe',
+    icon: IconPay,
+    match: (o) => o.status === 'pending_payment' && !!o.proof?.uploadedAt,
+  },
   {
     id: 'confirmed',
     label: 'Por preparar',
