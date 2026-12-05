@@ -167,18 +167,24 @@ function ProofSection({
       )}
       {onUpload && (!uploaded || replacing) && (
         <>
-          <label for="proof-file">
+          <p class="proof-title">
             <strong>{uploaded ? 'Sube el comprobante correcto' : 'Sube tu comprobante'}</strong>
             <span class="muted small"> · foto, captura de pantalla o PDF</span>
-          </label>
+          </p>
+          {/* El input nativo dice «Choose File» en algunos teléfonos: se oculta y se usa un botón propio. */}
           <input
             id="proof-file"
+            class="sr-only proof-input"
             type="file"
             accept="image/*,application/pdf"
             disabled={busy}
             onChange={pick}
+            aria-label={`${uploaded ? 'Sube el comprobante correcto' : 'Sube tu comprobante'} (foto, captura de pantalla o PDF)`}
             aria-describedby={error ? 'proof-error' : undefined}
           />
+          <label for="proof-file" class={`btn primary proof-btn${busy ? ' is-busy' : ''}`} aria-hidden="true">
+            {busy ? 'Subiendo…' : '📎 Elegir foto o PDF'}
+          </label>
         </>
       )}
       {onUpload && uploaded && !replacing && (
