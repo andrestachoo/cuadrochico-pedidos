@@ -403,7 +403,8 @@ input[aria-invalid="true"] {
   padding: 0.55rem 0.75rem;
   border-radius: 8px;
   font-size: 0.92rem;
-  background: var(--paper);
+  background: var(--s-card);
+  color: var(--s-ink);
 }
 
 .s-proof p {
@@ -415,7 +416,7 @@ input[aria-invalid="true"] {
 }
 
 .s-proof.ok {
-  border-left: 4px solid var(--ok);
+  border-left: 4px solid var(--st-completed);
 }
 
 .s-proof-img {
@@ -424,15 +425,16 @@ input[aria-invalid="true"] {
   max-height: 70vh;
   margin-top: 0.4rem;
   border-radius: 6px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--s-line);
 }
 
 .s-config {
   margin: 2rem 0 1rem;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--s-line);
   border-radius: 12px;
-  background: var(--paper);
+  background: var(--s-card);
+  color: var(--s-ink);
 }
 
 .s-config summary {
@@ -446,17 +448,30 @@ input[aria-invalid="true"] {
   padding: 0;
 }
 
+.s-checks li:last-child {
+  border-bottom: 0;
+}
+
+.s-checks li.st-warn strong {
+  color: var(--st-pending);
+}
+
+.s-checks li.st-off strong {
+  color: var(--st-owe);
+}
+
 .s-checks li {
   display: flex;
   gap: 0.6rem;
   padding: 0.5rem 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--s-line);
   line-height: 1.4;
   font-size: 0.95rem;
 }
 
 .s-sub {
   margin: 1.25rem 0 0.5rem;
+  font-family: inherit;
   font-size: 1rem;
 }
 
@@ -468,13 +483,16 @@ input[aria-invalid="true"] {
 
 .s-test input {
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  background: var(--s-bg);
+  color: var(--s-ink);
   font: inherit;
+  font-size: 16px;
 }
 
 .s-ok {
-  color: var(--ok);
+  color: var(--st-completed);
   font-weight: 600;
 }
 
