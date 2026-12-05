@@ -115,8 +115,6 @@ interface ViewProps {
   onUploadProof?: (file: File) => Promise<string | null>;
 }
 
-
-
 /** Pasos a seguir de una transferencia y subida del comprobante. */
 function ProofSection({
   settings,
