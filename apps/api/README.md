@@ -16,8 +16,10 @@ El contrato HTTP está en `packages/core/src/api.ts`.
 | `POST /api/webhooks/mercadopago`                         | Valida `x-signature`, consulta el pago y confirma el pedido.                                            |
 | `GET /api/admin/orders`, `PATCH /api/admin/orders/:code` | Admin con `Authorization: Bearer <sesión o ADMIN_TOKEN>`. Barista: solo listo/entregado.                |
 | `GET /api/staff`, `POST /api/staff/login`                | Nombres del equipo y login con PIN personal. Devuelve un token de sesión (14 días) para `/api/admin/*`. |
+| `/api/equipo/*`                                          | App del equipo: costos, recetas y bitácora compartidos (sesión del equipo). Ver `docs/equipo/plan.md`.  |
 
-Cron (cada 15 min): pasa a `expired` los pedidos `pending_payment` vencidos.
+Cron (cada 15 min): pasa a `expired` los pedidos `pending_payment` vencidos y lee los precios de los Excel
+de Finanzas (`EXCEL_PRICES_CSV_URL`, ver `docs/equipo/excel.md`).
 
 ## Desarrollo
 

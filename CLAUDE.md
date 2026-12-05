@@ -1,7 +1,7 @@
 # Cuadrochico · guía para agentes y desarrolladores
 
 Repositorio de Cuadrochico (barra de café en Monterrey).
-Hay dos mundos y **no se mezclan**:
+Hay dos mundos:
 
 | Ruta | Qué es | Reglas |
 |---|---|---|
@@ -9,6 +9,11 @@ Hay dos mundos y **no se mezclan**:
 | `packages/`, `apps/` | Proyecto nuevo de pedidos de mayoreo para clientes. | Todo lo de abajo aplica. |
 
 Contexto de producto y decisiones: `docs/pedidos/contexto.md`. Léelo antes de cambiar reglas de negocio.
+
+**Puente entre los dos:** la app del equipo (raíz) comparte costos, recetas y bitácora a través de
+`/api/equipo/*` del Worker de `apps/api`, con el mismo login de PIN. Las reglas de esos datos viven en
+`packages/core/src/team.ts` como todas las demás. Plan y etapas: `docs/equipo/plan.md`; precios desde los
+Excel de Finanzas: `docs/equipo/excel.md`. Al tocar `index.html`, sube `VERSION`.
 
 ## Arquitectura
 

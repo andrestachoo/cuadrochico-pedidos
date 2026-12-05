@@ -22,6 +22,8 @@ export interface Env {
   /** Opcional: a dónde llegan las respuestas del cliente. */
   MAIL_REPLY_TO?: string;
   TURNSTILE_SECRET?: string;
+  /** Pestaña App de cada Excel (Finanzas CC, Finanzas Cocina) publicada como CSV, separadas por espacio o coma. */
+  EXCEL_PRICES_CSV_URL?: string;
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
   GOOGLE_CALENDAR_ID?: string;
 }

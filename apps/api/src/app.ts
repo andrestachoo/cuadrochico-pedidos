@@ -36,6 +36,7 @@ import { createPreference, feeCents, getPayment, toCents, verifySignature } from
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
 import { newAccessToken, newOrderCode, safeEqual, sha256Hex } from './security';
 import { actorFor, login, publicStaff } from './staff';
+import { TEAM_APP_ORIGIN, team } from './team';
 import { verifyTurnstile } from './turnstile';
 
 type C = Context<AppEnv>;
@@ -363,8 +364,6 @@ app.post('/api/webhooks/mercadopago', async (c) => {
 
 // ---------- Equipo: login con PIN
 
-/** La app interna del equipo (GitHub Pages) inicia sesión aquí; nadie más puede llamar desde el navegador. */
-export const TEAM_APP_ORIGIN = 'https://cuadrochicocafe.github.io';
 app.use('/api/staff/*', cors({ origin: TEAM_APP_ORIGIN, allowMethods: ['GET', 'POST'] }));
 app.use('/api/staff', cors({ origin: TEAM_APP_ORIGIN, allowMethods: ['GET'] }));
 
@@ -393,6 +392,10 @@ app.post('/api/staff/login', async (c) => {
     });
   return fail(c, 401, { error: 'unauthorized' });
 });
+
+// ---------- Equipo: precios, recetas y ajustes compartidos (app del equipo)
+
+app.route('/api/equipo', team);
 
 app.use('/api/admin/*', async (c, next) => {
   const header = c.req.header('authorization') ?? '';
