@@ -54,6 +54,20 @@ export function refundFor(p: { paidCents: number }): number {
   return p.paidCents;
 }
 
+/**
+ * Cuánto se devuelve al cancelar en `cancelledAt` (lo haga el cliente o el equipo): todo lo pagado si el pedido
+ * se hizo con tiempo y se cancela hasta `cancellationHours` antes de la entrega; si no, nada (política).
+ */
+export function refundOnCancel(
+  order: { createdAt: Date; slot: Slot; paidCents: number },
+  cancelledAt: Date,
+  settings: Settings,
+): number {
+  if (order.paidCents <= 0 || !isRefundableOrder(order.createdAt, order.slot, settings)) return 0;
+  if (cancelledAt.getTime() > cancellationDeadline(order.slot, settings).getTime()) return 0;
+  return refundFor(order);
+}
+
 /** Texto único de la política: se muestra igual antes de pagar y en la página del pedido. */
 export function cancellationPolicyText(settings: Settings): string {
   const h = settings.cancellationHours;

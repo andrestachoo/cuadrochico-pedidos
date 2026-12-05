@@ -8,9 +8,17 @@ import {
   type PaymentInstructions,
   type Quote,
   type Settings,
+  slotDayWord,
 } from '@cuadrochico/core';
 import { calendarEnabled, deleteOrderEvent, upsertOrderEvent } from './calendar';
-import { type MailContext, orderCreatedMail, proofReminderMail, statusMail } from './customerMail';
+import {
+  type MailContext,
+  orderCreatedMail,
+  paymentMail,
+  proofReminderMail,
+  slotReminderMail,
+  statusMail,
+} from './customerMail';
 import type { Env } from './env';
 import { type Mail, mailEnabled, sendMail } from './mail';
 import { refundPayment } from './mercadopago';
@@ -120,14 +128,46 @@ export async function onProofReminder(env: Env, rows: OrderRow[], settings: Sett
   );
 }
 
-/** Llamar cuando el admin cambia lo pagado sin cambiar el estado: el saldo del evento del calendario se actualiza. */
+/** Cron: recordatorio de la entrega a pedidos pagados (un día antes). */
+export async function onSlotReminder(
+  env: Env,
+  rows: OrderRow[],
+  settings: Settings,
+  now: Date,
+): Promise<void> {
+  await Promise.all(
+    rows.map(async (r) =>
+      mailCustomer(
+        env,
+        r.code,
+        slotReminderMail(
+          r,
+          settings,
+          await mailContext(env, r),
+          slotDayWord({ date: r.slot_date, time: r.slot_time }, now, settings),
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * Llamar cuando el admin cambia lo pagado sin cambiar el estado: el saldo del evento del calendario se actualiza
+ * y, si entró dinero, el cliente recibe su recibo.
+ */
 export async function onPaymentUpdated(
   env: Env,
   r: OrderRow,
   prevPaidCents: number,
   settings: Settings,
 ): Promise<void> {
-  if (r.paid_cents !== prevPaidCents && ON_CALENDAR.includes(r.status)) await syncCalendar(env, r, settings);
+  if (r.paid_cents === prevPaidCents) return;
+  await Promise.all([
+    ON_CALENDAR.includes(r.status) ? syncCalendar(env, r, settings) : null,
+    mailContext(env, r).then((ctx) =>
+      mailCustomer(env, r.code, paymentMail(r, prevPaidCents, settings, ctx)),
+    ),
+  ]);
 }
 
 /** Cron: los pedidos sin pagar que vencieron. Solo se le avisa al cliente (no estaban en el calendario). */
@@ -160,18 +200,30 @@ export async function onStatusChanged(
   }
   if ((r.status === 'cancelled' || r.status === 'expired') && ON_CALENDAR.includes(prev))
     tasks.push(removeCalendar(env, r.code));
-  if (r.status === 'cancelled' && by === 'customer') tasks.push(handleCustomerCancel(env, r, settings));
+  if (r.status === 'cancelled' && by !== 'system') tasks.push(handleCancel(env, r, settings, by));
   tasks.push(
     mailContext(env, r).then((ctx) => mailCustomer(env, r.code, statusMail(r, prev, settings, ctx))),
   );
   await Promise.all(tasks);
 }
 
-/** Cancelación del cliente: Mercado Pago se reembolsa solo; la transferencia (o un reembolso fallido) se avisa para hacerla a mano. */
-async function handleCustomerCancel(env: Env, r: OrderRow, settings: Settings): Promise<void> {
+/**
+ * Cancelación (del cliente o desde el admin) con la misma regla de reembolso: Mercado Pago se reembolsa solo;
+ * la transferencia (o un reembolso fallido) se avisa para hacerla a mano.
+ */
+async function handleCancel(
+  env: Env,
+  r: OrderRow,
+  settings: Settings,
+  by: 'customer' | 'admin',
+): Promise<void> {
   const refund = refundCentsFor(r, settings);
   let text: string;
-  if (!refund) text = 'No hay pagos que devolver.';
+  if (!refund)
+    text =
+      r.paid_cents > 0
+        ? `Sin reembolso: se canceló a menos de ${settings.cancellationHours} h de la entrega (política).`
+        : 'No hay pagos que devolver.';
   else if (r.payment_method === 'mercadopago' && r.mp_payment_id && env.MP_ACCESS_TOKEN) {
     try {
       await refundPayment(env.MP_ACCESS_TOKEN, r.mp_payment_id, `refund-${r.code}`);
@@ -183,5 +235,8 @@ async function handleCustomerCancel(env: Env, r: OrderRow, settings: Settings): 
       text = `⚠️ Mercado Pago no pudo reembolsar (${errText(err).slice(0, 120)}). Devolver a mano: ${formatMXN(refund)} desde Mercado Pago. Tel. ${r.customer_phone}`;
     }
   } else text = `Devolver a mano: ${formatMXN(refund)} por transferencia. Tel. ${r.customer_phone}`;
-  await notifyTeam(env, `❌ El cliente canceló ${summary(r)}\n${text}`);
+  await notifyTeam(
+    env,
+    `❌ ${by === 'customer' ? 'El cliente canceló' : 'Cancelado desde el admin'} ${summary(r)}\n${text}`,
+  );
 }

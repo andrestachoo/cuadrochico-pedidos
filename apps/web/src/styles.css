@@ -2173,3 +2173,23 @@ html.staff .s-cust a {
 .legal li {
   margin: 0.25rem 0;
 }
+
+/* Diálogos en las herramientas internas: siguen el tema claro/oscuro del equipo. */
+html.staff .dialog {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 1px solid var(--s-line);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+}
+
+html.staff .dialog .btn {
+  background: var(--s-card);
+  border-color: var(--s-ink);
+  color: var(--s-ink);
+}
+
+html.staff .dialog .btn.danger {
+  background: var(--st-owe);
+  border-color: var(--st-owe);
+  color: var(--s-card);
+}

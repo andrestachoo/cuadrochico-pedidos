@@ -247,7 +247,8 @@ export function OrderView({ settings, order, payment, onCancel }: ViewProps) {
       )}
       {order.status === 'cancelled' && (
         <p>
-          Cancelamos tu pedido. Si te corresponde reembolso, el equipo te lo devuelve a mano; si tienes dudas,{' '}
+          Cancelamos tu pedido. Te mandamos por correo si te corresponde reembolso y por dónde te llega; si
+          tienes dudas,{' '}
           <a href={contact.href} target="_blank" rel="noopener noreferrer">
             {contact.label.toLowerCase()}
           </a>

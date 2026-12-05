@@ -1,5 +1,5 @@
 import { alertError } from './alerts';
-import { app, expireOverdue, remindMissingProofs } from './app';
+import { app, expireOverdue, remindMissingProofs, remindUpcomingOrders } from './app';
 import { syncCatalog } from './catalog';
 import type { Env } from './env';
 import { syncExcelPrices } from './excel';
@@ -24,6 +24,7 @@ export default {
     ctx.waitUntil(
       expireOverdue(env)
         .then(() => remindMissingProofs(env))
+        .then(() => remindUpcomingOrders(env))
         .then(
           () => undefined,
           async (err) => {

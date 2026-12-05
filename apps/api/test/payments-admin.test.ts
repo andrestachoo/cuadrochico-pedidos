@@ -230,14 +230,32 @@ describe('reembolsos', () => {
     expect(out.refunds).toHaveLength(0);
   });
 
-  it('el admin cancelando no reembolsa solo', async () => {
+  it('el admin cancelando a tiempo reembolsa por Mercado Pago con la misma regla que el cliente', async () => {
     const { created, id } = await mpOrderWithPayment();
     await signedWebhook(id);
     await admin(`/api/admin/orders/${created.order.code}`, {
       method: 'PATCH',
       json: { status: 'cancelled' },
     });
+    expect(out.refunds).toHaveLength(1);
+    expect(out.telegram.at(-1)).toMatch(/Cancelado desde el admin[\s\S]*Reembolsado automáticamente/);
+  });
+
+  it('el admin cancelando a menos de 72 h no reembolsa (política)', async () => {
+    const { created, id } = await mpOrderWithPayment();
+    await signedWebhook(id);
+    // La entrega queda en 48 h: ya pasó el plazo de cancelación.
+    const { slotBetween } = await import('./helpers');
+    const slot = slotBetween(40, 60);
+    await env.DB.prepare('UPDATE orders SET slot_date = ?, slot_time = ? WHERE code = ?')
+      .bind(slot.date, slot.time, created.order.code)
+      .run();
+    await admin(`/api/admin/orders/${created.order.code}`, {
+      method: 'PATCH',
+      json: { status: 'cancelled' },
+    });
     expect(out.refunds).toHaveLength(0);
+    expect(out.telegram.at(-1)).toMatch(/Sin reembolso/);
   });
 
   it('un pedido hecho con menos de 72 h no se puede cancelar ni se reembolsa', async () => {

@@ -11,6 +11,7 @@ export * from './inbox';
 export * from './links';
 export * from './pricing';
 export * from './proof';
+export * from './reminders';
 export * from './schedule';
 export * from './schema';
 export * from './summary';

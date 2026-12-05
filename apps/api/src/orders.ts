@@ -9,7 +9,7 @@ import {
   type PublicOrder,
   proofDeadline,
   type Quote,
-  refundFor,
+  refundOnCancel,
   type Settings,
 } from '@cuadrochico/core';
 
@@ -114,8 +114,13 @@ function proofDeadlineFor(r: OrderRow, settings: Settings): string {
 /** Monto a devolver: solo pedidos cancelados que eran reembolsables y que recibieron algún pago. */
 export function refundCentsFor(r: OrderRow, settings: Settings): number | null {
   if (r.status !== 'cancelled' || r.paid_cents <= 0) return null;
-  if (!isRefundableOrder(new Date(r.created_at), slotOf(r), settings)) return null;
-  return refundFor({ paidCents: r.paid_cents });
+  // Al cancelar se guarda updated_at: es el momento de la cancelación.
+  const refund = refundOnCancel(
+    { createdAt: new Date(r.created_at), slot: slotOf(r), paidCents: r.paid_cents },
+    new Date(r.updated_at),
+    settings,
+  );
+  return refund || null;
 }
 
 export function toAdminOrder(
