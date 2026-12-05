@@ -541,26 +541,20 @@ describe('admin', () => {
 describe('comprobante de transferencia', () => {
   const pending = () => ({ ...order(cancellable, 'pending_payment'), paidCents: 0 });
 
-  it('explica los pasos a seguir y deja subir el comprobante', async () => {
-    const onUploadProof = vi.fn().mockResolvedValue(null);
-    render(
-      <OrderView
-        settings={settings}
-        order={pending()}
-        payment={transferPayment}
-        onCancel={vi.fn()}
-        onUploadProof={onUploadProof}
-      />,
-    );
+  it('explica los pasos a seguir y da botones para mandar el comprobante por Instagram o correo', () => {
+    render(<OrderView settings={settings} order={pending()} payment={transferPayment} onCancel={vi.fn()} />);
     const text = document.body.textContent ?? '';
     expect(text).toContain('Qué sigue');
     expect(text).toContain('CC-7K3Q como concepto');
     expect(text).toMatch(/Instagram a @cuadrochicocafe/);
     expect(text).toMatch(/aceptado cuando revisemos el comprobante/);
-    const input = screen.getByLabelText(/Sube tu comprobante/) as HTMLInputElement;
-    const file = new File(['%PDF'], 'comprobante.pdf', { type: 'application/pdf' });
-    fireEvent.change(input, { target: { files: [file] } });
-    await waitFor(() => expect(onUploadProof).toHaveBeenCalledWith(file));
+    expect(screen.getByRole('link', { name: /Mandar por Instagram/ }).getAttribute('href')).toBe(
+      'https://ig.me/m/cuadrochicocafe',
+    );
+    const mail = screen.getByRole('link', { name: /Mandar por correo/ }).getAttribute('href') ?? '';
+    expect(mail).toMatch(/^mailto:cuadrochicocafe@gmail\.com\?subject=/);
+    expect(decodeURIComponent(mail)).toContain('Comprobante del pedido CC-7K3Q');
+    expect(document.querySelector('input[type=file]')).toBeNull();
   });
 
   it('con comprobante ya subido dice que se está revisando', () => {
@@ -568,20 +562,10 @@ describe('comprobante de transferencia', () => {
       ...pending(),
       proof: { uploadedAt: '2026-12-02T15:00:00Z', deadline: '2026-12-12T16:00:00Z' },
     };
-    render(
-      <OrderView
-        settings={settings}
-        order={o}
-        payment={transferPayment}
-        onCancel={vi.fn()}
-        onUploadProof={vi.fn()}
-      />,
-    );
+    render(<OrderView settings={settings} order={o} payment={transferPayment} onCancel={vi.fn()} />);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Estamos revisando tu comprobante');
     expect(document.body.textContent).toContain('Recibimos tu comprobante');
-    expect(screen.queryByLabelText(/Sube tu comprobante/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Sube otro/ }));
-    expect(screen.getByLabelText(/Sube el comprobante correcto/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Mandar por Instagram/ })).toBeNull();
   });
 
   it('el pago con Mercado Pago no pide comprobante', () => {

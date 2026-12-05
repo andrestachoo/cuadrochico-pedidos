@@ -157,14 +157,17 @@ debe poner sus notificaciones del calendario del equipo en 72 h y 48 h.
 
 ### Transferencias: revisar el comprobante
 
-1. Llega aviso a Telegram: «📎 Comprobante recibido · pedido …». En el admin, el filtro **Por revisar** junta
-   todos los que esperan revisión.
-2. En el admin, el pedido dice *Comprobante recibido*. Dale **Ver comprobante** y revisa monto, CLABE destino y
-   concepto (el código del pedido). Si quieres, confírmalo en la app del banco.
-3. Si está bien, dale **Marcar pagado**. Al cliente le llega el correo «Recibimos tu pago».
-4. Si el cliente lo mandó por **Instagram o correo**, revísalo ahí y dale **Marcar pagado** igual. Si el pedido ya
-   había vencido, un gerente lo puede confirmar de todos modos.
-5. Si el comprobante no sirve, escríbele al cliente: puede subir otro desde la misma liga.
+El cliente manda la captura del comprobante por **Instagram** (DM a @cuadrochicocafe) o por **correo** a
+cuadrochicocafe@gmail.com, con el código del pedido (`CC-…`). La página del pedido y los correos le dan un botón
+para cada uno.
+
+1. Revisa el DM o el correo: monto, CLABE destino y concepto (el código del pedido). Si quieres, confírmalo en la
+   app del banco.
+2. En el admin, busca el pedido por su código y dale **Marcar pagado**. Al cliente le llega el correo «Recibimos
+   tu pago».
+3. **Revisa pronto:** el horario se aparta 12 h (o hasta 72 h antes de la entrega, lo que pase primero). Si nadie
+   lo marca antes, el pedido vence solo. Si ya había vencido, un gerente lo puede confirmar de todos modos.
+4. Si el comprobante no sirve, contéstale al cliente por el mismo medio.
 
 Si faltan 3 h para que venza un pedido y no ha llegado el comprobante, al cliente le llega un recordatorio
 por correo (una sola vez).

@@ -3,6 +3,7 @@ import {
   defaultSettings,
   needsProofReminder,
   PROOF_MAX_BYTES,
+  proofChannels,
   proofDeadline,
   proofProblemMessage,
   proofUploadProblem,
@@ -96,20 +97,36 @@ describe('pasos a seguir después de transferir', () => {
     });
     expect(steps).toHaveLength(3);
     expect(steps[0]).toMatch(/\$500\.00.*AB12 como concepto/);
-    expect(steps[1]).toMatch(
-      /página de tu pedido.*Instagram a @cuadrochicocafe.*correo a cuadrochicocafe@gmail\.com/,
+    expect(steps[1]).toBe(
+      'Mándanos una captura del comprobante por Instagram a @cuadrochicocafe o por correo a cuadrochicocafe@gmail.com, con tu código AB12.',
     );
     expect(steps[2]).toMatch(
       /aceptado cuando revisemos el comprobante.*miércoles 2 de diciembre, 12:00.*72 horas/,
     );
   });
 
-  it('sin Instagram ni correo, solo menciona la página del pedido', () => {
+  it('sin Instagram ni correo, pide responder el correo del pedido', () => {
     const s = structuredClone(settings);
     s.contact.instagram = '';
     s.contact.email = '';
     const steps = transferNextSteps(s, { code: 'AB12', amount: '$1', deadline: 'x' });
-    expect(steps[1]).toBe('Sube tu comprobante en la página de tu pedido.');
+    expect(steps[1]).toMatch(/respondiendo el correo de tu pedido, con tu código AB12/);
+    expect(proofChannels(s, 'AB12')).toEqual([]);
+  });
+
+  it('da ligas para mandar el comprobante por Instagram y por correo, con el código del pedido', () => {
+    const [ig, mail] = proofChannels(settings, 'CC-7K3Q');
+    expect(ig).toEqual({
+      kind: 'instagram',
+      label: 'Mandar por Instagram',
+      url: 'https://ig.me/m/cuadrochicocafe',
+    });
+    expect(mail?.kind).toBe('email');
+    const url = new URL(mail?.url ?? '');
+    expect(url.protocol).toBe('mailto:');
+    expect(url.pathname).toBe('cuadrochicocafe@gmail.com');
+    expect(url.searchParams.get('subject')).toBe('Comprobante del pedido CC-7K3Q');
+    expect(url.searchParams.get('body')).toMatch(/pedido CC-7K3Q/);
   });
 });
 

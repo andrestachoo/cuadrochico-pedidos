@@ -102,9 +102,45 @@ export function transferNextSteps(
   ].filter(Boolean);
   return [
     `Transfiere ${p.amount} a la CLABE de arriba y pon ${p.code} como concepto.`,
-    `Sube tu comprobante en la página de tu pedido${where.length ? ` o mándalo ${where.join(' o ')} con tu código ${p.code}` : ''}.`,
+    where.length
+      ? `Mándanos una captura del comprobante ${where.join(' o ')}, con tu código ${p.code}.`
+      : `Mándanos una captura del comprobante respondiendo el correo de tu pedido, con tu código ${p.code}.`,
     `Tu pedido queda aceptado cuando revisemos el comprobante. Mándalo antes del ${p.deadline}; si no llega a tiempo, el pedido vence y se libera el horario. Nunca puede llegar a menos de ${settings.payments.transfer.proofLeadHours} horas de la entrega.`,
   ];
+}
+
+export interface ProofChannel {
+  kind: 'instagram' | 'email';
+  /** Texto del botón. */
+  label: string;
+  url: string;
+}
+
+/**
+ * Ligas para mandar el comprobante: el chat de Instagram de Cuadrochico y un correo con el asunto y el
+ * código del pedido ya escritos. Vacío si no hay Instagram ni correo configurados.
+ */
+export function proofChannels(settings: Settings, code: string): ProofChannel[] {
+  const out: ProofChannel[] = [];
+  const { instagram, email } = settings.contact;
+  if (instagram)
+    out.push({
+      kind: 'instagram',
+      label: 'Mandar por Instagram',
+      url: `https://ig.me/m/${encodeURIComponent(instagram)}`,
+    });
+  if (email) {
+    const subject = encodeURIComponent(`Comprobante del pedido ${code}`);
+    const body = encodeURIComponent(
+      `Hola, les mando el comprobante de la transferencia del pedido ${code}. (Adjunta la captura antes de enviar.)`,
+    );
+    out.push({
+      kind: 'email',
+      label: 'Mandar por correo',
+      url: `mailto:${email}?subject=${subject}&body=${body}`,
+    });
+  }
+  return out;
 }
 
 /** Se le recuerda al cliente su comprobante cuando faltan estas horas para que venza el pedido. */

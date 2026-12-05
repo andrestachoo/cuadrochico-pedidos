@@ -44,7 +44,9 @@ describe('transferencia: plazo de 72 h para el comprobante', () => {
     await create();
     const mail = out.mails.at(-1);
     expect(mail?.text).toMatch(/Qué sigue:/);
-    expect(mail?.text).toMatch(/Sube tu comprobante en la página de tu pedido o mándalo por Instagram/);
+    expect(mail?.text).toMatch(/Mándanos una captura del comprobante por Instagram a @cuadrochicocafe/);
+    expect(mail?.html).toContain('href="https://ig.me/m/cuadrochicocafe"');
+    expect(mail?.html).toContain('href="mailto:cuadrochicocafe@gmail.com?subject=');
     expect(mail?.text).toMatch(/aceptado cuando revisemos el comprobante/);
   });
 });
@@ -146,7 +148,10 @@ describe('recordatorio del comprobante (cron)', () => {
     await runCron();
     expect(reminders()).toHaveLength(1);
     expect(reminders()[0]?.subject).toBe(`Falta tu comprobante · pedido ${body.order.code}`);
-    expect(reminders()[0]?.text).toMatch(/súbelo en la página de tu pedido o mándalo por Instagram/);
+    expect(reminders()[0]?.text).toMatch(
+      /mándanos una captura del comprobante por Instagram a @cuadrochicocafe/,
+    );
+    expect(reminders()[0]?.html).toContain('Mandar por Instagram');
     await runCron();
     expect(reminders()).toHaveLength(1);
   });
