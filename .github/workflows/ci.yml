@@ -5,6 +5,10 @@ on:
     branches: [main, 'feat/**']
   pull_request:
 
+# Mínimo necesario: leer el código. Publicar usa la llave de Cloudflare, no el token de GitHub.
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
