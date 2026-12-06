@@ -123,6 +123,7 @@ export type ApiError =
   | { error: 'quote'; messages: string[] }
   | { error: 'slot'; problem: SlotProblem; message: string }
   | { error: 'captcha'; message: string }
+  | { error: 'too_many_pending'; message: string }
   | { error: 'not_cancellable'; problem: CancelProblem; message: string }
   | { error: 'proof'; problem: ProofProblem; message: string }
   | { error: 'not_found' }

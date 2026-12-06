@@ -69,6 +69,7 @@ export function apiErrorMessage(e: ApiError): string {
       return e.messages.join(' ');
     case 'slot':
     case 'captcha':
+    case 'too_many_pending':
     case 'not_cancellable':
     case 'proof':
     case 'forbidden':

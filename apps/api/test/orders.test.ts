@@ -5,6 +5,7 @@ import {
   type CreateOrderResponse,
   defaultMenu,
   defaultSettings,
+  MAX_PENDING_ORDERS,
   type OrderInput,
   OrderInputSchema,
   type OrderResponse,
@@ -219,6 +220,41 @@ describe('GET /api/orders/:code', () => {
       expect(await bad.json()).toEqual({ error: 'not_found' });
     }
     expect((await call(`/api/orders/CC-ZZZZ?t=${body.accessToken}`)).status).toBe(404);
+  });
+
+  it('el token de un pedido no abre otro, y la vista pública no trae correo ni teléfono', async () => {
+    const a = (await create()).body;
+    const b = (await create()).body;
+    expect((await call(`/api/orders/${b.order.code}?t=${a.accessToken}`)).status).toBe(404);
+    expect(
+      (await call(`/api/orders/${b.order.code}/cancel?t=${a.accessToken}`, { method: 'POST' })).status,
+    ).toBe(404);
+    const res = await call(`/api/orders/${a.order.code}?t=${a.accessToken}`);
+    const text = await res.text();
+    expect(text).not.toContain('ana@example.com');
+    expect(text).not.toContain('8112345678');
+    expect(text).not.toContain('token_hash');
+    // Datos personales: sin caché y sin mandar la URL con el token a otros sitios.
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+});
+
+describe('tope de pedidos sin pagar', () => {
+  it(`con ${MAX_PENDING_ORDERS} pedidos esperando pago, el mismo cliente no puede abrir otro`, async () => {
+    for (let i = 0; i < MAX_PENDING_ORDERS; i++) expect((await create()).res.status).toBe(201);
+    const { res, body } = await create();
+    expect(res.status).toBe(429);
+    expect(body).toMatchObject({ error: 'too_many_pending' });
+    // Por teléfono también cuenta, aunque cambie el correo.
+    const other = orderInput({ customer: { name: 'Ana', phone: '8112345678', email: 'otra@example.com' } });
+    expect((await create(other)).res.status).toBe(429);
+    // Otra persona sí puede.
+    const someone = orderInput({
+      customer: { name: 'Luis', phone: '8187654321', email: 'luis@example.com' },
+    });
+    expect((await create(someone)).res.status).toBe(201);
   });
 });
 

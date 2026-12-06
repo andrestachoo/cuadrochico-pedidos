@@ -31,6 +31,8 @@ import {
   type StaffListResponse,
   type StaffLoginResponse,
   slotProblemMessage,
+  tooManyPendingMessage,
+  tooManyPendingOrders,
   toPublicSettings,
   transferExpiresAt,
   transferProblem,
@@ -118,6 +120,17 @@ async function uniqueCode(db: D1Database): Promise<string> {
 
 export const app = new Hono<AppEnv>();
 
+// Las respuestas de la API llevan datos personales: nunca se guardan en caché, no se interpretan como otro tipo
+// de archivo y no mandan la URL (con el token del pedido) a otros sitios.
+app.use('/api/*', async (c, next) => {
+  await next();
+  const h = c.res.headers;
+  if (!h.has('cache-control')) h.set('cache-control', 'no-store');
+  h.set('x-content-type-options', 'nosniff');
+  h.set('referrer-policy', 'no-referrer');
+  h.set('x-frame-options', 'DENY');
+});
+
 app.onError((err, c) => {
   console.error(err);
   // Avisa al equipo por ruta (no por URL completa): /api/orders/:code agrupa todos los pedidos.
@@ -182,6 +195,16 @@ app.post('/api/orders', async (c) => {
       error: 'captcha',
       message: 'No pudimos verificar que no eres un robot. Recarga la página o pídenos por WhatsApp.',
     });
+
+  // Tope de pedidos sin pagar por persona: cada uno aparta horario hasta vencer.
+  const pending = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM orders
+     WHERE status = 'pending_payment' AND (customer_email = ? OR customer_phone = ?)`,
+  )
+    .bind(input.customer.email, input.customer.phone)
+    .first<{ n: number }>();
+  if (tooManyPendingOrders(pending?.n ?? 0))
+    return fail(c, 429, { error: 'too_many_pending', message: tooManyPendingMessage(settings.contact) });
 
   // El precio lo define el servidor: se recalcula con core, ignorando lo que mande el cliente.
   const q = quote(input.lines, {

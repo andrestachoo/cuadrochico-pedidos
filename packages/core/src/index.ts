@@ -9,6 +9,7 @@ export * from './cancellation';
 export * from './holidays';
 export * from './inbox';
 export * from './links';
+export * from './orderLimits';
 export * from './pricing';
 export * from './proof';
 export * from './reminders';

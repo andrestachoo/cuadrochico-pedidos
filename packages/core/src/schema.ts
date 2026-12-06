@@ -201,7 +201,7 @@ export const OrderLineInputSchema = z.object({
   itemId: id,
   variantId: id,
   /** groupId -> optionId */
-  options: z.record(z.string(), z.string()).default({}),
+  options: z.record(z.string().max(64), z.string().max(64)).default({}),
   qty: z.number().int().positive().max(MAX_DRINKS_PER_ORDER),
 });
 
