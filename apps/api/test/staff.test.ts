@@ -6,6 +6,7 @@ import type {
   StaffLoginResponse,
 } from '@cuadrochico/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lockMinutes } from '../src/staff';
 import { call, mockOutbound, orderInput, STAFF, testEnv } from './helpers';
 
 beforeEach(async () => {
@@ -63,6 +64,18 @@ describe('login del equipo con PIN', () => {
     expect((await loginAs('Rudy', STAFF.manager.pin)).status).toBe(429);
     // El bloqueo es por nombre: otra persona entra normal.
     expect((await loginAs('Sofía', STAFF.barista.pin)).status).toBe(200);
+  });
+
+  it('cada ronda de fallos bloquea el doble, hasta 24 h', () => {
+    expect([4, 5, 9, 10, 15, 20, 40, 60].map(lockMinutes)).toEqual([null, 15, null, 30, 60, 120, 1440, 1440]);
+  });
+
+  it('nombres que no son del equipo no se guardan en la base', async () => {
+    for (let i = 0; i < 6; i++) expect((await loginAs('Nadie', '123456')).status).toBe(401);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM staff_logins WHERE name = 'Nadie'").first<{
+      n: number;
+    }>();
+    expect(n?.n).toBe(0);
   });
 
   it('una sesión alterada, vencida por rotar ADMIN_TOKEN o de alguien ya dado de baja no sirve', async () => {

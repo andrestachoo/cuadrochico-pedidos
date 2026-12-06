@@ -24,6 +24,16 @@ interface StaffEntry {
 const SESSION_DAYS = 14;
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
+const MAX_LOCK_MINUTES = 24 * 60;
+
+/**
+ * Cada ronda de `MAX_FAILS` intentos fallidos bloquea el nombre el doble que la anterior (15 min, 30 min,
+ * 1 h… hasta 24 h). Los fallos se acumulan hasta que esa persona entra bien.
+ */
+export function lockMinutes(fails: number): number | null {
+  if (fails < MAX_FAILS || fails % MAX_FAILS !== 0) return null;
+  return Math.min(LOCK_MINUTES * 2 ** (fails / MAX_FAILS - 1), MAX_LOCK_MINUTES);
+}
 
 const roleOf = (r: string): StaffRole => (r === 'Gerente' ? 'manager' : 'barista');
 
@@ -65,24 +75,24 @@ export type LoginResult =
 
 export async function login(env: Env, name: string, pin: string, now = new Date()): Promise<LoginResult> {
   const entry = staffList(env).find((x) => x.n === name);
+  // Un nombre que no es del equipo no puede entrar ni deja rastro en la base.
+  if (!entry) return { ok: false, reason: 'bad_pin' };
   const row = await env.DB.prepare('SELECT fails, locked_until FROM staff_logins WHERE name = ?')
     .bind(name)
     .first<{ fails: number; locked_until: string | null }>();
   if (row?.locked_until && row.locked_until > now.toISOString())
     return { ok: false, reason: 'locked', until: row.locked_until };
 
-  const ok =
-    !!entry &&
-    !!env.ADMIN_TOKEN &&
-    safeEqual(await pinHash(pin, entry.s, Math.min(entry.i, 100_000)), entry.h);
+  const ok = !!env.ADMIN_TOKEN && safeEqual(await pinHash(pin, entry.s, Math.min(entry.i, 100_000)), entry.h);
   if (!ok) {
     const fails = (row?.fails ?? 0) + 1;
-    const locked = fails >= MAX_FAILS ? new Date(now.getTime() + LOCK_MINUTES * 60_000).toISOString() : null;
+    const minutes = lockMinutes(fails);
+    const locked = minutes ? new Date(now.getTime() + minutes * 60_000).toISOString() : null;
     await env.DB.prepare(
       `INSERT INTO staff_logins (name, fails, locked_until) VALUES (?, ?, ?)
        ON CONFLICT(name) DO UPDATE SET fails = excluded.fails, locked_until = excluded.locked_until`,
     )
-      .bind(name, locked ? 0 : fails, locked)
+      .bind(name, fails, locked)
       .run();
     return locked ? { ok: false, reason: 'locked', until: locked } : { ok: false, reason: 'bad_pin' };
   }
