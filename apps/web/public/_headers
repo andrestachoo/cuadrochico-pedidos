@@ -1,6 +1,26 @@
+# Encabezados de seguridad de la app web (Cloudflare los aplica a los archivos estáticos; /api/* los pone el Worker).
+# Si dos reglas ponen el mismo encabezado, Cloudflare los junta: por eso frame-ancestors va solo en las rutas
+# que lo necesitan y no en /*. Referrer-Policy same-origin: la URL (en /pedido lleva el token) nunca se manda a
+# otros sitios (Instagram, Maps, Mercado Pago).
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), payment=()
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'
+
+# La tienda y la política de privacidad no se pueden meter en un iframe de otro sitio (clickjacking).
+/
+  X-Frame-Options: DENY
+/privacidad
+  X-Frame-Options: DENY
+
+# El admin se abre dentro de la app del equipo (GitHub Pages).
 /admin
   X-Robots-Tag: noindex, nofollow
   Content-Security-Policy: frame-ancestors 'self' https://cuadrochicocafe.github.io
+
+# La página del pedido lleva el token en la URL: no se indexa ni se mete en iframes.
 /pedido/*
   X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
