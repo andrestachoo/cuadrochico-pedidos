@@ -1,6 +1,6 @@
 {
   "name": "@cuadrochico/core",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Reglas de negocio de pedidos de mayoreo: precios, descuentos, horarios y validación. Sin dependencias de navegador ni de servidor.",

@@ -35,6 +35,7 @@ Excel de Finanzas: `docs/equipo/excel.md`. Al tocar `index.html`, sube `VERSION`
 - Cada regla de negocio nueva lleva su prueba en `packages/core/test`.
 - Antes de dar algo por terminado: `pnpm check` (lint + typecheck + tests).
 - Commits pequeños con mensaje en imperativo. Un cambio lógico por commit.
+- Versiones: semver en los `package.json` de `packages/` y `apps/` (los tres iguales). Cada publicación que cambie algo para clientes o equipo se anota en `docs/pedidos/CHANGELOG.md`.
 
 ## Comandos
 

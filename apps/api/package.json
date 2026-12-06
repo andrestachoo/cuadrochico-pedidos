@@ -1,6 +1,6 @@
 {
   "name": "@cuadrochico/api",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "API de pedidos de mayoreo: Cloudflare Worker (Hono) + D1. También sirve apps/web/dist.",
