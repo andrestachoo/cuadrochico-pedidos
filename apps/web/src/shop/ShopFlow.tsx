@@ -127,6 +127,11 @@ export function ShopFlow({ menu, settings }: { menu: Menu; settings: Settings })
     return () => clearTimeout(t);
   }, [toast]);
 
+  // El aviso de "Agregaste…" es del menú: al pasar a pagar estorba sobre el formulario.
+  useEffect(() => {
+    if (view === 'checkout') setToast(null);
+  }, [view]);
+
   const loadAvailability = (count: number, previous: number | null) => {
     setAvailability({ status: 'loading' });
     api
