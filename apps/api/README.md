@@ -61,9 +61,11 @@ Cada persona entra con su nombre y su PIN, igual en la app interna y en `/admin`
 
 - **Dónde se guardan:** el PIN se valida aquí; solo existe su huella (PBKDF2) en el secreto `STAFF_PINS`, nunca en el repo.
 - **Roles:** gerente hace todo. Barista solo ve pedidos y producción, y marca listo o entregado.
-- **Bloqueo:** 5 intentos fallidos bloquean ese nombre 15 minutos.
+- **Bloqueo:** cada 5 intentos fallidos bloquean ese nombre: 15 min, luego 30 min, 1 h… hasta 24 h. Se reinicia
+  cuando la persona entra bien.
 - **Cargar o cambiar PINs:** desde `apps/api`, `node scripts/staff-pins.mjs`. Pide el PIN de cada persona de `usuarios.js` sin
-  mostrarlo y sube el secreto. Siempre carga a todo el equipo de una vez.
+  mostrarlo y sube el secreto. Siempre carga a todo el equipo de una vez. Pide **6 a 8 dígitos**, rechaza PINs obvios
+  (123456, 000000…) y rechaza los PINs viejos cuya huella quedó publicada en el historial de git.
 - **Agregar o quitar a alguien:** edita nombres y roles en `usuarios.js` (raíz) y vuelve a correr el script.
   Quitar a alguien invalida su sesión al instante.
 - **Cerrar todas las sesiones:** rota `ADMIN_TOKEN` (la sesión se firma con él).

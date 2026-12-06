@@ -234,7 +234,14 @@ Quitar a alguien cierra su sesión al instante.
 **Cerrar todas las sesiones** (por ejemplo, si se pierde un celular): cambia el token de admin con
 `npx wrangler secret put ADMIN_TOKEN` y pon un valor largo y nuevo.
 
-**Si alguien se bloquea por 5 intentos fallidos:** espera 15 minutos.
+**Si alguien se bloquea por intentos fallidos:** la primera vez son 15 minutos; si sigue fallando, el bloqueo
+crece (30 min, 1 h… hasta 24 h). Para destrabarlo antes, un gerente puede borrar su fila con
+`npx wrangler d1 execute cuadrochico-pedidos --remote --command "DELETE FROM staff_logins WHERE name = 'Nombre'"`.
+
+**PINs nuevos antes del lanzamiento (obligatorio una vez):** las huellas de los PINs viejos quedaron en el
+historial público del repo y un PIN de 4 dígitos se adivina a partir de su huella. Todos deben cambiar su PIN
+por uno **nuevo de 6 dígitos** con el script de arriba (rechaza los viejos), y después cambia `ADMIN_TOKEN`
+para cerrar las sesiones abiertas.
 
 ### Errores y registros
 
