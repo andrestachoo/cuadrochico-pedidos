@@ -21,7 +21,7 @@ export function Totals({
       </div>
       {quote.discountCents > 0 && (
         <div>
-          <dt>Descuento ({quote.discountPercent} %)</dt>
+          <dt>Descuento ({quote.discountPercent}&nbsp;%)</dt>
           <dd>−{formatMXN(quote.discountCents)}</dd>
         </div>
       )}
@@ -45,7 +45,7 @@ export function Totals({
         </div>
       ) : (
         <div class="muted">
-          <dt>Anticipo del {depositPercent} %</dt>
+          <dt>Anticipo del {depositPercent}&nbsp;%</dt>
           <dd>
             {formatMXN(deposit.dueNowCents)} ahora y {formatMXN(deposit.balanceCents)} al recoger, o liquidas
             el total. Tú eliges antes de pagar.

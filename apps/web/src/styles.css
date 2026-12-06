@@ -144,6 +144,8 @@ a {
 
 .tagline .hand {
   font-size: 1.15rem;
+  /* En pantallas angostas se parte después del «·», nunca entre «todo» y «frío». */
+  white-space: nowrap;
 }
 
 main,

@@ -175,7 +175,7 @@ describe('checkout', () => {
       .filter((r) => (r as HTMLInputElement).name === 'date') as HTMLInputElement[];
     expect(dates[0]?.disabled).toBe(true);
     expect(dates[1]?.disabled).toBe(false);
-    expect(document.body.textContent).toContain('Días sin elegir: Ese día no hacemos entregas.');
+    expect(document.body.textContent).toContain('Hay días de la semana en que no hacemos entregas.');
     // La anticipación se explica una sola vez, no también como razón de cada día.
     expect(screen.getAllByText(leadTimeMessage(12, settings))).toHaveLength(1);
     expect(document.body.textContent).not.toMatch(/quedan/i);

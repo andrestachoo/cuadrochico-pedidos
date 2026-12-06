@@ -1,7 +1,7 @@
 import type { Menu, Settings } from '@cuadrochico/core';
 import { useEffect, useState } from 'preact/hooks';
 import { api, apiErrorMessage, toApiError } from './api';
-import { contactLink, toCoreSettings } from './lib';
+import { contactLink, endDot, toCoreSettings } from './lib';
 import { AdminPage } from './pages/AdminPage';
 import { OrderPage } from './pages/OrderPage';
 import { PrivacyPage } from './pages/PrivacyPage';
@@ -81,7 +81,8 @@ export function App() {
         <footer class="site-footer">
           <img src="/logo_vaso.svg" alt="" width={36} height={46} />
           <p>
-            {catalog.settings.fulfillment.pickup.address}.{' '}
+            {catalog.settings.fulfillment.pickup.address}
+            {endDot(catalog.settings.fulfillment.pickup.address)}{' '}
             <a href={contactLink(catalog.settings).href} target="_blank" rel="noopener noreferrer">
               {contactLink(catalog.settings).label}
             </a>

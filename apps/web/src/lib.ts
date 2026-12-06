@@ -32,23 +32,31 @@ export function formatLocalDate(date: string, opts: Intl.DateTimeFormatOptions =
   }).format(new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1, 12)));
 }
 
-/** Instante ISO en la zona del negocio: "martes 8 de diciembre, 14:30". */
+/** Instante ISO en la zona del negocio: "martes, 8 de diciembre a las 14:30" (igual que en los correos). */
 export function formatInstant(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('es-MX', {
+  const d = new Date(iso);
+  const day = new Intl.DateTimeFormat('es-MX', {
     timeZone,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
+  }).format(d);
+  const time = new Intl.DateTimeFormat('es-MX', {
+    timeZone,
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-  }).format(new Date(iso));
+  }).format(d);
+  return `${day} a las ${time}`;
 }
 
 /** Enfoca un elemento después del próximo render (p. ej. un mensaje de error recién mostrado). */
 export function focusSoon(id: string): void {
   setTimeout(() => document.getElementById(id)?.focus());
 }
+
+/** Punto final, salvo que el texto ya termine en punto (p. ej. una dirección que acaba en «N.L.»). */
+export const endDot = (text: string) => (text.trimEnd().endsWith('.') ? '' : '.');
 
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 

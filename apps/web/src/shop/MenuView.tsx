@@ -91,7 +91,7 @@ export function MenuView({ menu, settings, cart, onOpen }: Props) {
         <ul class="tiers" aria-label="Descuentos por número de bebidas">
           {settings.discountTiers.map((t) => (
             <li key={t.minDrinks}>
-              <strong>{t.percent} %</strong> desde {t.minDrinks}
+              <strong>{t.percent}&nbsp;%</strong> desde {t.minDrinks}
             </li>
           ))}
         </ul>

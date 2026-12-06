@@ -34,6 +34,16 @@ describe('plazo del comprobante (72 h antes de la entrega)', () => {
     expect(transferTooLateMessage(settings)).toMatch(/72 horas antes de la entrega/);
   });
 
+  it('solo sugiere Mercado Pago si está activo', () => {
+    const on = structuredClone(settings);
+    on.payments.mercadopago.enabled = true;
+    const off = structuredClone(settings);
+    off.payments.mercadopago.enabled = false;
+    expect(transferTooLateMessage(on)).toContain('Paga con Mercado Pago');
+    expect(transferTooLateMessage(off)).not.toContain('Mercado Pago');
+    expect(transferTooLateMessage(off)).toContain('Elige una fecha más adelante.');
+  });
+
   it('el apartado sin comprobante dura unpaidHoldHours, pero nunca pasa del límite del comprobante', () => {
     // Pedido con mucha anticipación: vence a las 12 h.
     expect(transferExpiresAt(hoursBefore(200), slot, settings).getTime()).toBe(hoursBefore(188).getTime());
@@ -101,7 +111,7 @@ describe('pasos a seguir después de transferir', () => {
       'Mándanos una captura del comprobante por Instagram a @cuadrochicocafe o por correo a cuadrochicocafe@gmail.com, con tu código AB12.',
     );
     expect(steps[2]).toMatch(
-      /aceptado cuando revisemos el comprobante.*miércoles 2 de diciembre, 12:00.*72 horas/,
+      /aceptado cuando revisemos el comprobante.*miércoles 2 de diciembre, 12:00; si no llega a tiempo/,
     );
   });
 

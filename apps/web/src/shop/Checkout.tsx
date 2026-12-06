@@ -75,9 +75,32 @@ const FIELD_ID: Record<CheckoutField, string> = {
 };
 
 /** Razones neutrales y sin repetir. La anticipación ya se explica arriba, así que no se repite aquí. */
+/**
+ * Leyenda de por qué hay días u horarios apagados. Explica, no regaña: los mensajes de error del servidor
+ * (slotProblemMessage) son para cuando alguien elige algo que ya no se puede.
+ */
+function legend(p: SlotProblem, settings: Settings, drinks: number): string {
+  switch (p) {
+    case 'closed':
+      return 'Hay días de la semana en que no hacemos entregas.';
+    case 'holiday':
+      return 'En días feriados no hacemos entregas.';
+    case 'too_far':
+      return `Tomamos pedidos con hasta ${settings.maxDaysAhead} días de anticipación.`;
+    case 'day_full':
+      return 'Algunos días ya están llenos.';
+    case 'slot_full':
+      return 'Los horarios apagados ya no tienen lugar para tantas bebidas.';
+    default:
+      return slotProblemMessage(p, settings, drinks);
+  }
+}
+
 function reasons(problems: (SlotProblem | undefined)[], settings: Settings, drinks: number): string[] {
-  const set = new Set(problems.filter((p): p is SlotProblem => !!p && p !== 'too_soon'));
-  return [...set].map((p) => slotProblemMessage(p, settings, drinks));
+  const set = new Set(
+    problems.filter((p): p is SlotProblem => !!p && p !== 'too_soon' && p !== 'invalid_slot'),
+  );
+  return [...set].map((p) => legend(p, settings, drinks));
 }
 
 export function Checkout(props: Props) {
@@ -238,7 +261,7 @@ export function Checkout(props: Props) {
                       settings,
                       drinks,
                     ).map((r) => (
-                      <li key={r}>Días sin elegir: {r}</li>
+                      <li key={r}>{r}</li>
                     ))}
                   </ul>
                 )}
@@ -268,7 +291,7 @@ export function Checkout(props: Props) {
                     settings,
                     drinks,
                   ).map((r) => (
-                    <li key={r}>Horarios sin elegir: {r}</li>
+                    <li key={r}>{r}</li>
                   ))}
                 </ul>
               </fieldset>
@@ -344,7 +367,7 @@ export function Checkout(props: Props) {
                       <input type="radio" name="plan" checked={plan === p} onChange={() => props.onPlan(p)} />
                       <span>
                         <strong>
-                          {p === 'full' ? 'Liquidar todo' : `Anticipo ${settings.depositPercent} %`}
+                          {p === 'full' ? 'Liquidar todo' : `Anticipo ${settings.depositPercent}\u00a0%`}
                         </strong>
                         <span class="big">{formatMXN(c.dueNowCents)}</span>
                         <span class="muted small">

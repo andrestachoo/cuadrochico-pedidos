@@ -37,7 +37,10 @@ export function transferProblem(slot: Slot, now: Date, settings: Settings): 'too
 
 export function transferTooLateMessage(settings: Settings): string {
   const h = settings.payments.transfer.proofLeadHours;
-  return `Para pagar por transferencia, tu comprobante debe llegarnos al menos ${h} horas antes de la entrega y para esta fecha ya no da tiempo. Paga con Mercado Pago o elige una fecha más adelante.`;
+  const alternative = settings.payments.mercadopago.enabled
+    ? 'Paga con Mercado Pago o elige una fecha más adelante.'
+    : 'Elige una fecha más adelante.';
+  return `Para pagar por transferencia, tu comprobante debe llegarnos al menos ${h} horas antes de la entrega y para esta fecha ya no da tiempo. ${alternative}`;
 }
 
 /**
@@ -105,7 +108,7 @@ export function transferNextSteps(
     where.length
       ? `Mándanos una captura del comprobante ${where.join(' o ')}, con tu código ${p.code}.`
       : `Mándanos una captura del comprobante respondiendo el correo de tu pedido, con tu código ${p.code}.`,
-    `Tu pedido queda aceptado cuando revisemos el comprobante. Mándalo antes del ${p.deadline}; si no llega a tiempo, el pedido vence y se libera el horario. Nunca puede llegar a menos de ${settings.payments.transfer.proofLeadHours} horas de la entrega.`,
+    `Tu pedido queda aceptado cuando revisemos el comprobante. Mándalo antes del ${p.deadline}; si no llega a tiempo, el pedido vence y se libera el horario.`,
   ];
 }
 
