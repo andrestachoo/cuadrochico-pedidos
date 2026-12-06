@@ -355,7 +355,7 @@ describe('página del pedido', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar pedido' }));
     const dialog = screen.getByRole('dialog');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(dialog.textContent).toContain('el reembolso es automático');
+    expect(dialog.textContent).toContain('Te devolvemos $421 por transferencia');
     expect(dialog.textContent).toContain('Puedes cancelar hasta');
     expect(document.activeElement?.textContent).toBe('No, conservarlo');
     fireEvent.click(screen.getByRole('button', { name: 'Sí, cancelar pedido' }));
