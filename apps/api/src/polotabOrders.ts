@@ -159,17 +159,11 @@ async function sendDraft(env: Env, r: OrderRow, link: PolotabOrderRow, settings:
       settings.timezone,
     );
     if (!built.ok) return recordError(env, r, link, built.error, now);
+    // El total que regresa aquí no sirve para comparar: en un borrador PoloTab no suma las bebidas (siguen «en
+    // carrito») pero sí resta el descuento. Se revisa al publicar.
     const pos = readPosOrder(
       await polotabRequest(env, 'orders/v1/orders', { method: 'POST', json: built.body }, now.getTime()),
     );
-    if (pos?.totalCents != null && pos.totalCents !== r.total_cents)
-      return recordError(
-        env,
-        r,
-        link,
-        `PoloTab calculó un total de ${formatMXN(pos.totalCents)} y el pedido es de ${formatMXN(r.total_cents)}: se queda como borrador sin publicar. Revísalo en el POS.`,
-        now,
-      );
     await updateLink(env.DB, r.code, {
       sent_at: nowIso,
       sent_paid_cents: r.paid_cents,
@@ -194,6 +188,19 @@ async function sendDraft(env: Env, r: OrderRow, link: PolotabOrderRow, settings:
   );
   await updateLink(env.DB, r.code, { published_at: nowIso, pos_status: 'in_progress' });
   await logEvent(env.DB, r.code, 'polotab_published', 'en la vista de entregas del POS');
+  await checkPublishedTotal(env, r, link);
+}
+
+/** Ya publicado, PoloTab suma las bebidas: si su total no es el del pedido, se avisa una vez al publicar. */
+async function checkPublishedTotal(env: Env, r: OrderRow, link: PolotabOrderRow) {
+  const pos = await polotabRequest(env, `orders/v1/orders/${link.polotab_id}`).then(readPosOrder, () => null);
+  if (pos?.totalCents == null || pos.totalCents === r.total_cents) return;
+  const diff = `PoloTab calcula ${formatMXN(pos.totalCents)} y el pedido es de ${formatMXN(r.total_cents)}.`;
+  await logEvent(env.DB, r.code, 'polotab_error', diff);
+  await notifyTeam(
+    env,
+    `⚠️ El pedido ${orderSummary(r)} ya está en el POS, pero ${diff} Revisa el ticket antes de cobrar el saldo.`,
+  );
 }
 
 /** Cancelado en la tienda: el borrador se borra y uno publicado se anula (PoloTab marca sus pagos como reembolsados). */

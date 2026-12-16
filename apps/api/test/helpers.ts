@@ -176,7 +176,12 @@ export interface PosOrderMock {
   status: string;
   totalAmount: number;
   finishedAt?: string | null;
-  orderItems: { priceId: string; quantity: number; orderItemModifiers: { priceId: string }[] }[];
+  orderItems: {
+    priceId: string;
+    quantity: number;
+    status: string;
+    orderItemModifiers: { priceId: string }[];
+  }[];
   discounts: { amount: number }[];
   payments: { id?: string; status: string; totalAmount: number }[];
   [k: string]: unknown;
@@ -436,18 +441,23 @@ export function mockOutbound(): Outbound {
       if (out.polotab.orderStatus !== 200) return json({ message: 'POS caído' }, out.polotab.orderStatus);
       const [, id, action] = url.pathname.match(/^\/orders\/v1\/orders(?:\/([^/]+))?(?:\/(\w+))?$/) ?? [];
       const existing = id ? out.polotab.orders.get(id) : undefined;
-      if (!id && req.method === 'POST') {
-        const o = body as PosOrderMock;
-        const lines = o.orderItems.reduce(
-          (s, l) =>
-            s +
-            l.quantity *
-              (amountOf(l.priceId) + l.orderItemModifiers.reduce((m, x) => m + amountOf(x.priceId), 0)),
-          0,
-        );
+      // Como el POS real: las líneas «en carrito» de un borrador no suman al total, pero el descuento sí resta.
+      const withTotal = (o: PosOrderMock): PosOrderMock => {
+        const lines = o.orderItems
+          .filter((l) => l.status !== 'in_cart')
+          .reduce(
+            (s, l) =>
+              s +
+              l.quantity *
+                (amountOf(l.priceId) + l.orderItemModifiers.reduce((m, x) => m + amountOf(x.priceId), 0)),
+            0,
+          );
         const discount = o.discounts.reduce((s, d) => s + d.amount, 0);
-        const saved = { ...o, totalAmount: Math.round((lines - discount) * 100) / 100 };
-        out.polotab.orders.set(o.id, saved);
+        return { ...o, totalAmount: Math.round((lines - discount) * 100) / 100 };
+      };
+      if (!id && req.method === 'POST') {
+        const saved = withTotal(body as PosOrderMock);
+        out.polotab.orders.set(saved.id, saved);
         return json(saved);
       }
       if (!existing) return json({ message: 'Order not found' }, 404);
@@ -458,7 +468,15 @@ export function mockOutbound(): Outbound {
         return json({});
       }
       if (action === 'publish') {
-        existing.status = (body as { status?: string } | null)?.status ?? 'completed';
+        // Publicar manda las líneas a preparación: desde ahí cuentan en el total.
+        const published = withTotal({
+          ...existing,
+          status: (body as { status?: string } | null)?.status ?? 'completed',
+          orderItems: existing.orderItems.map((l) =>
+            l.status === 'in_cart' ? { ...l, status: 'pending' } : l,
+          ),
+        });
+        out.polotab.orders.set(existing.id, published);
         return json({});
       }
       if (action === 'void') {

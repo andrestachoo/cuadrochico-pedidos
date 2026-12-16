@@ -161,9 +161,10 @@ Mercado Pago o el equipo a mano.
 
 > Así quedó en 1.3.0: los ids de líneas, pago y descuento salen del id del pedido en PoloTab (`derivedUuid`), así
 > que reintentar manda siempre los mismos. Antes de reenviar un borrador se lee el pedido: si ya estaba
-> publicado, no se toca. Pendiente de la primera prueba real: cómo se ve el borrador en el POS, que PoloTab
-> acepte los pagos `bank_transfer` y `other`, y que su `totalAmount` coincida con el nuestro (si no, el pedido se
-> queda como borrador y Telegram avisa).
+> publicado, no se toca. Primera prueba real (1.3.2): en un borrador PoloTab no suma las líneas `in_cart` pero sí
+> resta el descuento, así que su `totalAmount` sale negativo (pedido de $427 → −$23). Por eso el total se compara
+> después de publicar, cuando ya cuentan las líneas, y si no cuadra Telegram avisa una vez. Sigue pendiente: cómo
+> se ve el borrador en el POS y que PoloTab acepte los pagos `bank_transfer` y `other`.
 
 - **Nunca bloquear al cliente por PoloTab.** Si PoloTab falla, el pedido sigue confirmado en nuestra app; una
   cola en D1 (`polotab_sync`: id de PoloTab, ids de líneas y pagos, último intento, último error) reintenta

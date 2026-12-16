@@ -112,9 +112,34 @@ describe('pedidos al POS de PoloTab', () => {
       ],
     });
     expect(body.notes).toContain('cold brew');
-    expect(Math.round(posOrder(body.id).totalAmount * 100)).toBe(created.order.quote.totalCents);
+    // En borrador PoloTab no suma las bebidas, solo resta el descuento: ese total no es error.
+    expect(posOrder(body.id).totalAmount).toBeLessThan(0);
+    expect(l?.error).toBe('');
     expect(out.polotab.orderCalls.some((c) => c.path.endsWith('/publish'))).toBe(false);
     expect((await checks()).polotab_orders).toMatchObject({ status: 'ok' });
+    expect(out.telegram.filter((t) => t.includes('PoloTab'))).toEqual([]);
+
+    // Al publicar ya suma todo y cuadra al centavo.
+    await syncPolotabOrders(on(), morningOf(created));
+    expect(Math.round(posOrder(body.id).totalAmount * 100)).toBe(created.order.quote.totalCents);
+    expect(out.telegram.filter((t) => t.includes('PoloTab calcula'))).toEqual([]);
+  });
+
+  it('un borrador que quedó atorado por el total del borrador se reenvía y se publica', async () => {
+    const created = await confirmedOrder();
+    const code = created.order.code;
+    // Así lo dejó la versión anterior, que comparaba el total del borrador.
+    await env.DB.prepare('UPDATE polotab_orders SET error = ?, error_alerted = error WHERE order_code = ?')
+      .bind(
+        'PoloTab calculó un total de -$23 y el pedido es de $427: se queda como borrador sin publicar.',
+        code,
+      )
+      .run();
+    await syncPolotabOrders(on());
+    expect((await link(code))?.error).toBe('');
+    expect((await checks()).polotab_orders).toMatchObject({ status: 'ok' });
+    await syncPolotabOrders(on(), morningOf(created));
+    expect((await link(code))?.published_at).toBeTruthy();
   });
 
   it('si cambia lo pagado antes de publicar, reenvía el mismo pedido con el pago nuevo', async () => {
@@ -210,7 +235,7 @@ describe('pedidos al POS de PoloTab', () => {
     expect((await checks()).polotab_orders).toMatchObject({ status: 'ok' });
   });
 
-  it('si PoloTab calcula otro total, no se publica y se avisa', async () => {
+  it('si al publicar PoloTab calcula otro total, se avisa una vez', async () => {
     const created = await createOrder(
       on(),
       orderInput({ lines: [{ itemId: 'cold-brew', variantId: 'regular', qty: 12, options: {} }] }),
@@ -221,10 +246,13 @@ describe('pedidos al POS de PoloTab', () => {
     out.polotab.menus = JSON.parse(JSON.stringify(out.polotab.menus).replace(/"amount":75/g, '"amount":72'));
     await patch(code, { paidCents: created.order.quote.totalCents });
     const l = await link(code);
-    expect(l?.error).toMatch(/PoloTab calculó un total de/);
+    expect(l?.error).toBe('');
     await syncPolotabOrders(on(), morningOf(created));
-    expect(posOrder(l?.polotab_id ?? '').status).toBe('draft');
-    expect(out.telegram.filter((t) => t.includes('PoloTab calculó'))).toHaveLength(1);
+    await syncPolotabOrders(on(), new Date(morningOf(created).getTime() + 15 * 60_000));
+    expect(posOrder(l?.polotab_id ?? '').status).toBe('in_progress');
+    const alerts = out.telegram.filter((t) => t.includes('PoloTab calcula'));
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain('ya está en el POS');
   });
 
   it('un pago registrado en la tienda después de publicar se avisa una sola vez', async () => {
