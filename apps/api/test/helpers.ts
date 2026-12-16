@@ -4,6 +4,7 @@ import {
   type CreateOrderRequest,
   defaultSettings,
   localDate,
+  polotabMap,
   slotsFor,
   teamCatalogConfig,
   zonedToUtc,
@@ -13,6 +14,7 @@ import { resetCalendarTokenCache } from '../src/calendar';
 import type { Env } from '../src/env';
 import worker from '../src/index';
 import { resetGmailTokenCache } from '../src/mail';
+import { resetPolotabTokenCache } from '../src/polotab';
 import { hmacSha256Hex } from '../src/security';
 
 export const ADMIN_TOKEN = 'admin-token-de-prueba-123';
@@ -155,6 +157,50 @@ export interface Outbound {
   refundStatus: number;
   calendarStatus: number;
   captchaOk: boolean;
+  /** PoloTab: menú expandido del canal POS (`polotabMenu()`); null → 500. */
+  polotab: { menus: unknown; tokenRequests: number; menuRequests: number };
+}
+
+/** Llave de PoloTab de prueba (testEnv con `POLOTAB_API_KEY: POLOTAB_KEY`). */
+export const POLOTAB_KEY = 'pt-llave-de-prueba';
+
+let ptPrice = 0;
+const ptPriceRow = (amount: number) => ({
+  id: `00000000-0000-4000-8000-${String(++ptPrice).padStart(12, '0')}`,
+  ownerType: 'chain',
+  channelId: null,
+  contextId: null,
+  amount,
+  deletedAt: null,
+});
+
+/** Menú expandido del canal POS como lo regresa PoloTab, con los precios de mostrador (en pesos). */
+export function polotabMenu(over: { items?: Record<string, number>; options?: Record<string, number> } = {}) {
+  const amounts: Record<string, number> = {
+    'cinnamon-banana-latte': 85,
+    'matcha-latte': 85,
+    'chai-latte': 80,
+    'cold-brew': 75,
+    'cold-brew-latte': 78,
+    'cold-brew-jamaica': 82,
+    'cold-brew-tonic': 78,
+    'cold-brew-lemonade': 82,
+    ...over.items,
+  };
+  const groups = Object.entries(polotabMap.modifierGroups).map(([g, ref]) => ({
+    id: ref.modifierGroupId,
+    modifierItems: Object.entries(ref.options).map(([o, opt]) => ({
+      id: opt.itemId,
+      prices: [ptPriceRow(over.options?.[`${g}/${o}`] ?? (g === 'jarabe' ? 5 : 0))],
+    })),
+  }));
+  const byMenu = new Map<string, unknown[]>();
+  for (const [key, ref] of Object.entries(polotabMap.items)) {
+    const list = byMenu.get(ref.menuId) ?? [];
+    list.push({ id: ref.itemId, prices: [ptPriceRow(amounts[key] ?? 0)], modifierGroups: groups });
+    byMenu.set(ref.menuId, list);
+  }
+  return [...byMenu].map(([id, items]) => ({ id, items, modifierGroups: [] }));
 }
 
 function b64urlDecode(s: string): Uint8Array {
@@ -199,6 +245,7 @@ function decodeMime(raw: string): Outbound['gmail'][number] {
 export function mockOutbound(): Outbound {
   resetCalendarTokenCache();
   resetGmailTokenCache();
+  resetPolotabTokenCache();
   const out: Outbound = {
     preferences: [],
     telegram: [],
@@ -218,6 +265,7 @@ export function mockOutbound(): Outbound {
     refundStatus: 201,
     calendarStatus: 200,
     captchaOk: true,
+    polotab: { menus: polotabMenu(), tokenRequests: 0, menuRequests: 0 },
   };
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -305,6 +353,23 @@ export function mockOutbound(): Outbound {
       return json({ id: 'msg-1' });
     }
     if (url.host === 'challenges.cloudflare.com') return json({ success: out.captchaOk });
+    if (url.host === 'api.polotab.com' && url.pathname === '/auth/v1/restaurants/token') {
+      out.polotab.tokenRequests++;
+      if (req.headers.get('authorization') !== `Bearer ${POLOTAB_KEY}`)
+        return json({ auth: false, message: 'Invalid API Key' }, 401);
+      const { restaurantId } = JSON.parse(text) as { restaurantId: string };
+      if (restaurantId !== polotabMap.restaurantId) return json({ message: 'Permission denied' }, 403);
+      return json({ token: 'pt-token', expiryDate: new Date(Date.now() + 30 * 86400_000).toISOString() });
+    }
+    if (
+      url.host === 'api.polotab.com' &&
+      url.pathname === `/menus/v1/channels/${polotabMap.channelId}/menus`
+    ) {
+      out.polotab.menuRequests++;
+      if (req.headers.get('authorization') !== 'Bearer pt-token')
+        return json({ auth: false, message: 'Failed to authenticate cookie/token.' }, 500);
+      return out.polotab.menus === null ? json({ message: 'down' }, 500) : json(out.polotab.menus);
+    }
     throw new Error(`fetch no simulado: ${req.method} ${req.url}`);
   });
   return out;

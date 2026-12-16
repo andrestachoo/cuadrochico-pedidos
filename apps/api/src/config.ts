@@ -6,6 +6,7 @@ import type { ConfigCheck, TeamCatalogResponse, TeamExcelStatus } from '@cuadroc
 import { calendarEnabled } from './calendar';
 import { readCatalog } from './catalog';
 import type { Env } from './env';
+import { polotabEnabled, polotabStatus } from './polotab';
 import { staffList } from './staff';
 
 const has = (v: string | undefined) => !!v?.trim();
@@ -169,6 +170,22 @@ export async function configChecks(env: Env): Promise<ConfigCheck[]> {
       : failing.length
         ? `${failing.length} de ${tabs.length} pestañas fallan: ${failing.map((t) => `${t.key} (${t.error})`).join('; ')}.`
         : `${tabs.length} pestañas al día.`,
+  });
+
+  const pt = polotabEnabled(env) ? await polotabStatus(env.DB) : null;
+  add({
+    key: 'polotab',
+    label: 'Precios de PoloTab',
+    status: !polotabEnabled(env) ? 'off' : !pt?.okAt || pt.error || pt.problems.length ? 'warn' : 'ok',
+    detail: !polotabEnabled(env)
+      ? 'Falta POLOTAB_API_KEY: la tienda cobra los precios de menu.json.'
+      : !pt
+        ? 'Configurado, pero todavía no se ha leído (espera 15 minutos).'
+        : !pt.okAt
+          ? `Todavía no se ha podido leer: ${pt.error} La tienda cobra los precios de menu.json.`
+          : pt.error
+            ? `⚠️ La última lectura falló (${when(pt.triedAt ?? pt.okAt)}): ${pt.error} Sigue la lectura buena del ${when(pt.okAt)}.`
+            : `Leídos del POS ${when(pt.okAt)}.${pt.problems.length ? ` ⚠️ Sin leer (sigue el precio anterior): ${pt.problems.join(' ')}` : ''}`,
   });
 
   return checks;
