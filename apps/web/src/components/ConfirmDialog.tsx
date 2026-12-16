@@ -7,6 +7,8 @@ interface Props {
   confirmLabel: string;
   cancelLabel: string;
   busy?: boolean;
+  /** `danger` (por omisión) para lo que no se deshace, como cancelar; `primary` para confirmar algo normal. */
+  tone?: 'danger' | 'primary';
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -21,6 +23,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   busy,
+  tone = 'danger',
   onConfirm,
   onClose,
 }: Props) {
@@ -70,7 +73,7 @@ export function ConfirmDialog({
           <button type="button" ref={cancelRef} class="btn" onClick={onClose} disabled={busy}>
             {cancelLabel}
           </button>
-          <button type="button" class="btn danger" onClick={onConfirm} disabled={busy} aria-busy={busy}>
+          <button type="button" class={`btn ${tone}`} onClick={onConfirm} disabled={busy} aria-busy={busy}>
             {busy ? 'Cancelando…' : confirmLabel}
           </button>
         </div>

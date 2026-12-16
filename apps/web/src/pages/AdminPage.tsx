@@ -1,5 +1,6 @@
 import {
   type AdminOrder,
+  type AdminPosState,
   type AdminTestRequest,
   type AdminTestResponse,
   type AdminUpdateOrderRequest,
@@ -438,6 +439,7 @@ function Orders({ token, manager, settings, highlight, onUnauthorized }: OrdersP
   const [orders, setOrders] = useState<AdminOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<AdminOrder | null>(null);
+  const [publishing, setPublishing] = useState<AdminOrder | null>(null);
   const [busy, setBusy] = useState(false);
 
   const fail = (e: unknown) => {
@@ -465,10 +467,11 @@ function Orders({ token, manager, settings, highlight, onUnauthorized }: OrdersP
     }
   }, [found]);
 
-  const update = async (code: string, body: AdminUpdateOrderRequest) => {
+  /** Corre un cambio a un pedido y pone en la lista el pedido como lo regresa el servidor. */
+  const change = async (send: () => Promise<{ order: AdminOrder }>) => {
     setBusy(true);
     try {
-      const { order } = await adminApi.update(token, code, body);
+      const { order } = await send();
       setOrders((list) => list?.map((o) => (o.code === order.code ? order : o)) ?? list);
     } catch (e) {
       fail(e);
@@ -478,6 +481,8 @@ function Orders({ token, manager, settings, highlight, onUnauthorized }: OrdersP
       setBusy(false);
     }
   };
+  const update = (code: string, body: AdminUpdateOrderRequest) =>
+    change(() => adminApi.update(token, code, body));
 
   const all = orders ?? [];
   const current = FILTERS.find((f) => f.id === filter) ?? FILTERS[0];
@@ -593,6 +598,7 @@ function Orders({ token, manager, settings, highlight, onUnauthorized }: OrdersP
                   busy={busy}
                   onUpdate={update}
                   onCancel={() => setCancelling(o)}
+                  onPublishPos={() => setPublishing(o)}
                   loadProof={() => adminApi.proof(token, o.code)}
                   timeZone={settings.timezone}
                 />
@@ -616,6 +622,29 @@ function Orders({ token, manager, settings, highlight, onUnauthorized }: OrdersP
         >
           <p>El pedido libera su horario y al cliente le llega un correo avisándole.</p>
           <p>{cancelRefundNote(cancelling, settings)}</p>
+        </ConfirmDialog>
+      )}
+
+      {publishing && (
+        <ConfirmDialog
+          title={`¿Mandar ${publishing.code} al POS ahora?`}
+          confirmLabel="Sí, mandarlo"
+          cancelLabel="No"
+          tone="primary"
+          busy={busy}
+          onConfirm={async () => {
+            await change(() => adminApi.publishPos(token, publishing.code));
+            setPublishing(null);
+          }}
+          onClose={() => setPublishing(null)}
+        >
+          <p>
+            La barra lo ve desde ya en la vista de entregas del POS
+            {publishing.pos?.publishAt &&
+              `, en lugar del ${formatInstant(publishing.pos.publishAt, settings.timezone)}`}
+            .
+          </p>
+          <p>Para quitarlo del POS después, cancela el pedido: se anula en PoloTab.</p>
         </ConfirmDialog>
       )}
     </section>
@@ -643,6 +672,25 @@ function cancelRefundNote(o: AdminOrder, settings: Settings): string {
   return o.paymentMethod === 'mercadopago'
     ? `Se le devuelven ${formatMXN(refund)} automáticamente por Mercado Pago.`
     : `Hay que devolverle ${formatMXN(refund)} a mano por transferencia.`;
+}
+
+/** En qué va el pedido en el POS de PoloTab. */
+function PosStatus({ pos, timeZone }: { pos: AdminPosState; timeZone: string }) {
+  const text = {
+    waiting: 'PoloTab: aún no entra; se reintenta cada 15 minutos.',
+    draft: `PoloTab: borrador. La barra lo ve el ${pos.publishAt ? formatInstant(pos.publishAt, timeZone) : 'día de la entrega'}.`,
+    published: 'PoloTab: ya está en el POS.',
+    closed: 'PoloTab: se quitó del POS.',
+  }[pos.stage];
+  return (
+    <p class={`s-note s-pos${pos.error ? ' err' : ''}`}>
+      <IconList />
+      <span>
+        {text}
+        {pos.error && <span class="s-pos-err">⚠️ {pos.error}</span>}
+      </span>
+    </p>
+  );
 }
 
 /** Mercado Pago se reembolsa solo al cancelar; la transferencia, o un reembolso que falló, se devuelve a mano. */
@@ -742,6 +790,7 @@ function OrderCard({
   busy,
   onUpdate,
   onCancel,
+  onPublishPos,
   loadProof,
   timeZone,
 }: {
@@ -754,6 +803,7 @@ function OrderCard({
   busy: boolean;
   onUpdate: (code: string, body: AdminUpdateOrderRequest) => void;
   onCancel: () => void;
+  onPublishPos: () => void;
 }) {
   const st = STAFF_STATUS[o.status];
   const StatusIcon = st.icon;
@@ -820,6 +870,8 @@ function OrderCard({
         </p>
       )}
 
+      {o.pos && <PosStatus pos={o.pos} timeZone={timeZone} />}
+
       {o.status === 'cancelled' && (
         <dl class="s-refund">
           <div>
@@ -870,6 +922,13 @@ function OrderCard({
             Marcar entregado y liquidado
           </button>
         )}
+        {manager &&
+          (o.pos?.stage === 'draft' || o.pos?.stage === 'waiting') &&
+          (o.status === 'confirmed' || o.status === 'ready') && (
+            <button type="button" class="s-btn sec" disabled={busy} onClick={onPublishPos}>
+              Mandar al POS ahora
+            </button>
+          )}
         {manager && (o.status === 'pending_payment' || o.status === 'confirmed' || o.status === 'ready') && (
           <button type="button" class="s-btn warn" disabled={busy} onClick={onCancel}>
             Cancelar

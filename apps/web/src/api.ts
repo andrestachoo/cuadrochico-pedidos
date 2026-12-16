@@ -167,6 +167,12 @@ export const adminApi = {
       headers: bearer(token),
       body: JSON.stringify(body),
     }),
+  /** Publica el borrador en el POS sin esperar a la mañana de la entrega (solo gerentes). */
+  publishPos: (token: string, code: string) =>
+    request<{ order: AdminOrder }>(`/api/admin/orders/${enc(code)}/pos`, {
+      method: 'POST',
+      headers: bearer(token),
+    }),
 };
 
 export const staffApi = {

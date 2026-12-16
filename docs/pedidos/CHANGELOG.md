@@ -4,6 +4,15 @@ Versiones con [semver](https://semver.org/lang/es/): **mayor** si cambia algo qu
 hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las tres partes del monorepo
 (`packages/core`, `apps/api`, `apps/web`) llevan la misma versión.
 
+## 1.4.0 · el pedido en el POS, desde el admin
+
+**Para el equipo**
+
+- Cada pedido pagado dice en su tarjeta del admin cómo va en PoloTab: borrador (y a qué hora lo ve la barra), ya
+  en el POS, quitado del POS, o el error si PoloTab falló.
+- Botón **Mandar al POS ahora** (solo gerentes): publica el borrador en la vista de entregas del POS sin esperar
+  a las 7:00 del día de la entrega. Sirve para probar o para adelantar un pedido. Pide confirmación.
+
 ## 1.3.2 · pulido
 
 **Para clientes**
