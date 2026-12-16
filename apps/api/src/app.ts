@@ -612,7 +612,12 @@ async function adminOrders(env: Env, rows: OrderRow[]): Promise<AdminOrder[]> {
   const [events, links] = await Promise.all([eventsFor(env.DB, codes), polotabLinksFor(env.DB, codes)]);
   const settings = settingsFor(env);
   return rows.map((r) =>
-    toAdminOrder(r, events.get(r.code) ?? [], posState(links.get(r.code), r, settings.timezone), settings),
+    toAdminOrder(
+      r,
+      events.get(r.code) ?? [],
+      posState(env, links.get(r.code), r, settings.timezone),
+      settings,
+    ),
   );
 }
 

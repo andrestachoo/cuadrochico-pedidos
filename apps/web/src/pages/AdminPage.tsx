@@ -677,7 +677,7 @@ function cancelRefundNote(o: AdminOrder, settings: Settings): string {
 /** En qué va el pedido en el POS de PoloTab. */
 function PosStatus({ pos, timeZone }: { pos: AdminPosState; timeZone: string }) {
   const text = {
-    waiting: 'PoloTab: aún no entra; se reintenta cada 15 minutos.',
+    waiting: 'PoloTab: aún no entra; se manda solo en unos minutos.',
     draft: `PoloTab: borrador. La barra lo ve el ${pos.publishAt ? formatInstant(pos.publishAt, timeZone) : 'día de la entrega'}.`,
     published: 'PoloTab: ya está en el POS.',
     closed: 'PoloTab: se quitó del POS.',

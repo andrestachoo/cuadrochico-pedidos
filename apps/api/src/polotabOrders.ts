@@ -329,23 +329,31 @@ export async function onPolotabOrderEvent(env: Env, polotabId: string): Promise<
   if (link) await syncPolotabOrder(env, link.order_code);
 }
 
-/** Para la tarjeta del pedido en el admin: en qué va en el POS. */
+/**
+ * Para la tarjeta del pedido en el admin: en qué va en el POS. Un pedido pagado sin fila todavía cuenta como
+ * «waiting»: así se ve justo al marcarlo pagado (el envío corre después de responder) o si se pagó con el
+ * interruptor apagado.
+ */
 export function posState(
+  env: Env,
   link: PolotabOrderRow | null | undefined,
   r: OrderRow,
   timeZone: string,
 ): AdminPosState | null {
-  if (!link) return null;
-  const stage = link.closed_at
-    ? 'closed'
-    : link.published_at
-      ? 'published'
-      : link.sent_at
-        ? 'draft'
-        : 'waiting';
+  if (!polotabOrdersEnabled(env)) return null;
+  if (!link && !ACTIVE.includes(r.status)) return null;
+  const stage = !link
+    ? 'waiting'
+    : link.closed_at
+      ? 'closed'
+      : link.published_at
+        ? 'published'
+        : link.sent_at
+          ? 'draft'
+          : 'waiting';
   return {
     stage,
-    error: link.error,
+    error: link?.error ?? '',
     publishAt:
       stage === 'draft' || stage === 'waiting'
         ? polotabPublishAt({ date: r.slot_date, time: r.slot_time }, timeZone).toISOString()

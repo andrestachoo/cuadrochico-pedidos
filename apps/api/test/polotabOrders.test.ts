@@ -299,6 +299,29 @@ describe('pedidos al POS de PoloTab', () => {
     expect(other?.pos).toBeNull();
   });
 
+  it('justo al marcarlo pagado la tarjeta ya trae el POS y el botón de publicar', async () => {
+    const created = await createOrder();
+    const res = await patch(created.order.code, {
+      status: 'confirmed',
+      paidCents: created.payment.amountCents,
+    });
+    const { order } = (await res.json()) as { order: AdminOrder };
+    // El envío corre después de responder: todavía no hay borrador, pero ya cuenta como pendiente de entrar.
+    expect(order.pos).toMatchObject({ stage: 'waiting', error: '' });
+    expect(order.pos?.publishAt).toBeTruthy();
+    expect((await link(created.order.code))?.sent_at).toBeTruthy();
+
+    // Con el interruptor apagado no se muestra nada del POS.
+    const off = testEnv({ POLOTAB_API_KEY: POLOTAB_KEY });
+    const other = await createOrder(off);
+    const res2 = await patch(
+      other.order.code,
+      { status: 'confirmed', paidCents: other.payment.amountCents },
+      off,
+    );
+    expect(((await res2.json()) as { order: AdminOrder }).order.pos).toBeNull();
+  });
+
   it('un gerente puede publicar el borrador en el POS sin esperar a la mañana', async () => {
     const created = await confirmedOrder();
     const code = created.order.code;

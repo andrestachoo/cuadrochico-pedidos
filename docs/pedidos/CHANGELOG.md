@@ -4,6 +4,13 @@ Versiones con [semver](https://semver.org/lang/es/): **mayor** si cambia algo qu
 hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las tres partes del monorepo
 (`packages/core`, `apps/api`, `apps/web`) llevan la misma versión.
 
+## 1.4.1 · el botón del POS desde que se marca pagado
+
+**Para el equipo**
+
+- Arreglo: al marcar un pedido pagado, la tarjeta no mostraba la línea de PoloTab ni **Mandar al POS ahora**
+  hasta recargar la página. Ahora salen desde el primer momento.
+
 ## 1.4.0 · el pedido en el POS, desde el admin
 
 **Para el equipo**
