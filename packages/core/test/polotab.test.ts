@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyPolotabPrices,
+  buildPolotabOrder,
   defaultMenu,
   defaultSettings,
+  derivedUuid,
   extractPolotabPrices,
   menuPriceChanges,
   mergePolotabPrices,
+  type PolotabOrderInput,
   type PolotabPrices,
   pickPolotabPrice,
   polotabMap,
+  polotabPublishDue,
   quote,
+  readPosOrder,
+  reflectPosOrder,
 } from '../src';
 
 const map = polotabMap;
@@ -58,7 +64,14 @@ function posMenu(over: { items?: Record<string, number>; options?: Record<string
       name: ref.name,
       taxId: ref.taxId,
       prices: [price(amounts[key] ?? 0)],
-      modifierGroups: groups,
+      modifierGroups: [
+        ...ref.requiredDefaults.map((d) => ({
+          id: d.modifierGroupId,
+          name: d.group,
+          modifierItems: [{ id: d.itemId, name: d.option, taxId: ref.taxId, prices: [price(0)] }],
+        })),
+        ...groups,
+      ],
     });
     byMenu.set(ref.menuId, list);
   }
@@ -214,5 +227,274 @@ describe('menuPriceChanges', () => {
 
   it('sin cambios, nada que avisar', () => {
     expect(menuPriceChanges(defaultMenu, applyPolotabPrices(defaultMenu, ok(posMenu()).prices))).toEqual([]);
+  });
+});
+
+describe('elecciones obligatorias del POS', () => {
+  it('se leen una vez con su precio e impuesto', () => {
+    const r = ok(posMenu());
+    const frio = map.items['matcha-latte']?.requiredDefaults[0];
+    if (!frio) throw new Error('sin Frío');
+    expect(r.prices.extras?.[`${frio.modifierGroupId}/${frio.itemId}`]).toMatchObject({ cents: 0 });
+    expect(Object.keys(r.prices.extras ?? {})).toHaveLength(2);
+  });
+
+  it('si desaparecen del POS se explica una sola vez', () => {
+    const raw = posMenu() as { items: { modifierGroups: { name: string }[] }[] }[];
+    for (const m of raw)
+      for (const it of m.items) it.modifierGroups = it.modifierGroups.filter((g) => g.name !== 'F/C');
+    expect(ok(raw).problems).toEqual(['La elección «Frio» (F/C) ya no está en PoloTab o no tiene precio.']);
+  });
+
+  it('una lectura vieja sin elecciones conserva las de antes', () => {
+    const before = ok(posMenu()).prices;
+    const merged = mergePolotabPrices(before, { items: {}, options: {} }, map);
+    expect(merged.extras).toEqual(before.extras);
+  });
+});
+
+describe('derivedUuid', () => {
+  it('es un UUID v4 estable y distinto por llave', () => {
+    const seed = '11111111-1111-4111-8111-111111111111';
+    const a = derivedUuid(seed, 'line:0');
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(derivedUuid(seed, 'line:0')).toBe(a);
+    expect(derivedUuid(seed, 'line:1')).not.toBe(a);
+    expect(derivedUuid('22222222-2222-4222-8222-222222222222', 'line:0')).not.toBe(a);
+  });
+});
+
+describe('buildPolotabOrder', () => {
+  const TZ = defaultSettings.timezone;
+  const POS_ID = '11111111-1111-4111-8111-111111111111';
+
+  function input(lines: Parameters<typeof quote>[0], over: Partial<PolotabOrderInput> = {}) {
+    const menu = applyPolotabPrices(defaultMenu, ok(posMenu()).prices);
+    const q = quote(lines, { menu, settings: defaultSettings, fulfillment: 'pickup', date: '2027-01-20' });
+    if (!q.ok) throw new Error('cotización inválida');
+    const base: PolotabOrderInput = {
+      code: 'CC-ABC123',
+      polotabId: POS_ID,
+      customerName: 'Oficina Norte',
+      customerPhone: '8112345678',
+      notes: 'Sin popote',
+      fulfillment: 'pickup',
+      deliveryAddress: '',
+      deliveryReferences: '',
+      slot: { date: '2027-01-20', time: '09:00' },
+      quote: q.value,
+      paidCents: q.value.depositCents,
+      paymentMethod: 'transfer',
+      mpPaymentId: null,
+    };
+    return { ...base, ...over };
+  }
+  const build = (i: PolotabOrderInput, prices: PolotabPrices | null = ok(posMenu()).prices) =>
+    buildPolotabOrder(i, prices, map, TZ);
+  const built = (i: PolotabOrderInput, prices?: PolotabPrices | null) => {
+    const r = build(i, prices);
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+
+  const mixed = [
+    { itemId: 'cinnamon-banana-latte', variantId: 'regular', qty: 6, options: { leche: 'avena' } },
+    { itemId: 'cold-brew', variantId: 'regular', qty: 6, options: { jarabe: 'vainilla' } },
+  ];
+
+  it('arma un borrador para llevar con la hora de entrega en UTC y la nota de mayoreo', () => {
+    const { body } = built(input(mixed));
+    expect(body).toMatchObject({
+      id: POS_ID,
+      type: 'takeout',
+      status: 'draft',
+      customerName: 'Oficina Norte',
+      customerCount: 1,
+      externalOrderReference: 'CC-ABC123',
+      estimatedPickupAt: '2027-01-20T15:00:00.000Z',
+      finishedAt: null,
+    });
+    expect(body.notes).toContain('Mayoreo CC-ABC123 · 12 bebidas · Tel. 8112345678');
+    expect(body.notes).toContain(map.orderNote);
+    expect(body.notes).toContain('Nota del cliente: Sin popote');
+  });
+
+  it('cada línea lleva producto, precio, cantidad y sus opciones; el latte va frío, de tolva y con cold brew', () => {
+    const { body } = built(input(mixed));
+    const [latte, cb] = body.orderItems;
+    const cbl = map.items['cinnamon-banana-latte'];
+    expect(latte).toMatchObject({ itemId: cbl?.itemId, menuId: cbl?.menuId, quantity: 6, status: 'in_cart' });
+    expect(latte?.note).toEqual({ content: 'Con cold brew en lugar de espresso.' });
+    expect(latte?.orderItemModifiers.map((m) => m.itemId)).toEqual([
+      ...(cbl?.requiredDefaults.map((d) => d.itemId) ?? []),
+      map.modifierGroups.leche?.options.avena?.itemId,
+    ]);
+    expect(cb?.note).toBeNull();
+    expect(cb?.orderItemModifiers).toHaveLength(1);
+    expect(cb?.orderItemModifiers[0]).toMatchObject({
+      itemId: map.modifierGroups.jarabe?.options.vainilla?.itemId,
+      modifierGroupId: map.modifierGroups.jarabe?.modifierGroupId,
+      taxId: map.items['cold-brew']?.taxId,
+      quantity: 1,
+    });
+  });
+
+  it('«sin jarabe» no se manda al POS', () => {
+    const { body } = built(input([{ itemId: 'cold-brew', variantId: 'regular', qty: 12, options: {} }]));
+    expect(body.orderItems[0]?.orderItemModifiers).toEqual([]);
+  });
+
+  it('el descuento por volumen va como monto fijo y el total cuadra al centavo', () => {
+    const i = input(mixed);
+    const r = built(i);
+    // 6 × $85 + 6 × ($75 + $5) = $990; 10 % → $99.
+    expect(r.posSubtotalCents).toBe(99000);
+    expect(r.discountCents).toBe(9900);
+    expect(r.posSubtotalCents - r.discountCents).toBe(i.quote.totalCents);
+    expect(r.body.discounts).toEqual([
+      {
+        id: derivedUuid(POS_ID, 'discount'),
+        type: 'fixed',
+        amount: 99,
+        description: 'Descuento mayoreo 10 %',
+      },
+    ]);
+  });
+
+  it('el anticipo por transferencia va como pago completado; Mercado Pago como «otro» con su id', () => {
+    const t = built(input(mixed)).body.payments;
+    expect(t).toEqual([
+      {
+        id: derivedUuid(POS_ID, 'payment'),
+        paymentMethod: 'bank_transfer',
+        status: 'completed',
+        totalAmount: input(mixed).paidCents / 100,
+        tipAmount: 0,
+        changeAmount: 0,
+        paymentAuthCode: 'CC-ABC123',
+      },
+    ]);
+    const mp = built(input(mixed, { paymentMethod: 'mercadopago', mpPaymentId: '987' })).body.payments[0];
+    expect(mp).toMatchObject({ paymentMethod: 'other', paymentAuthCode: '987' });
+    expect(built(input(mixed, { paidCents: 0 })).body.payments).toEqual([]);
+  });
+
+  it('reintentar arma exactamente el mismo pedido (mismos ids)', () => {
+    const prices = ok(posMenu()).prices;
+    expect(built(input(mixed), prices).body).toEqual(built(input(mixed), prices).body);
+  });
+
+  it('si un precio subió en PoloTab, el cliente paga lo cotizado y la diferencia va al descuento', () => {
+    const i = input([{ itemId: 'cold-brew', variantId: 'regular', qty: 12, options: {} }]);
+    const r = built(i, ok(posMenu({ items: { 'cold-brew': 80 } })).prices);
+    expect(r.posSubtotalCents - r.discountCents).toBe(i.quote.totalCents);
+    expect(r.body.discounts[0]?.description).toBe('Descuento mayoreo 10 % y ajuste de precio');
+  });
+
+  it('no se manda si el POS cobraría menos, si falta un precio o si nunca se leyeron', () => {
+    const i = input([{ itemId: 'cold-brew', variantId: 'regular', qty: 12, options: {} }]);
+    const cheaper = build(i, ok(posMenu({ items: { 'cold-brew': 60 } })).prices);
+    expect(cheaper).toMatchObject({ ok: false, error: expect.stringContaining('sumaría $720') });
+    const prices = ok(posMenu()).prices;
+    delete prices.items['cold-brew'];
+    expect(build(i, prices)).toEqual({
+      ok: false,
+      error: '«Cold Brew» no tiene precio de PoloTab guardado.',
+    });
+    expect(build(i, null)).toEqual({ ok: false, error: 'Todavía no se han leído los precios de PoloTab.' });
+  });
+
+  it('a domicilio va como entrega con la dirección en la nota', () => {
+    const { body } = built(
+      input(mixed, {
+        fulfillment: 'delivery',
+        deliveryAddress: 'Av. Siempre Viva 742',
+        deliveryReferences: 'Portón negro',
+      }),
+    );
+    expect(body.type).toBe('delivery');
+    expect(body.notes).toContain('Entrega a domicilio: Av. Siempre Viva 742 (Portón negro)');
+  });
+});
+
+describe('polotabPublishDue', () => {
+  const TZ = defaultSettings.timezone;
+  const at = (iso: string) => new Date(iso);
+  it('se publica a las 7:00 del día de la entrega', () => {
+    const slot = { date: '2027-01-20', time: '15:00' };
+    expect(polotabPublishDue(slot, at('2027-01-20T12:59:00Z'), TZ)).toBe(false); // 6:59 en Monterrey
+    expect(polotabPublishDue(slot, at('2027-01-20T13:00:00Z'), TZ)).toBe(true);
+    expect(polotabPublishDue(slot, at('2027-01-19T23:00:00Z'), TZ)).toBe(false);
+  });
+
+  it('una entrega temprano se publica al menos 3 h antes', () => {
+    const slot = { date: '2027-01-20', time: '08:00' };
+    expect(polotabPublishDue(slot, at('2027-01-20T11:00:00Z'), TZ)).toBe(true); // 5:00
+    expect(polotabPublishDue(slot, at('2027-01-20T10:59:00Z'), TZ)).toBe(false);
+  });
+});
+
+describe('reflejar el pedido del POS', () => {
+  const pos = (over: Record<string, unknown> = {}) =>
+    readPosOrder({
+      id: 'x',
+      status: 'in_progress',
+      totalAmount: 891,
+      finishedAt: null,
+      payments: [{ status: 'completed', totalAmount: 446 }],
+      ...over,
+    });
+  const ours = { status: 'confirmed', paidCents: 44600, totalCents: 89100 };
+
+  it('lee lo pagado (sin reembolsos) y el total en centavos', () => {
+    expect(
+      pos({
+        payments: [
+          { status: 'completed', totalAmount: 446 },
+          { status: 'refunded', totalAmount: 100 },
+        ],
+      }),
+    ).toMatchObject({ paidCents: 44600, totalCents: 89100, closed: false });
+    expect(readPosOrder({ auth: false })).toBeNull();
+  });
+
+  it('en preparación no cambia nada', () => {
+    const p = pos();
+    if (!p) throw new Error();
+    expect(reflectPosOrder(p, ours)).toEqual({});
+  });
+
+  it('listo para recoger → listo; cerrado con el saldo cobrado → entregado y pagado', () => {
+    const ready = pos({ status: 'waiting_for_pickup' });
+    const done = pos({
+      status: 'completed',
+      finishedAt: '2027-01-20T16:00:00Z',
+      payments: [
+        { status: 'completed', totalAmount: 446 },
+        { status: 'completed', totalAmount: 445 },
+      ],
+    });
+    if (!ready || !done) throw new Error();
+    expect(reflectPosOrder(ready, ours)).toEqual({ status: 'ready' });
+    expect(reflectPosOrder(ready, { ...ours, status: 'ready' })).toEqual({});
+    expect(reflectPosOrder(done, { ...ours, status: 'ready' })).toEqual({
+      status: 'completed',
+      paidCents: 89100,
+    });
+  });
+
+  it('«completado» sin hora de cierre no es entregado; lo pagado nunca baja ni pasa del total', () => {
+    const p = pos({ status: 'completed', payments: [{ status: 'completed', totalAmount: 2000 }] });
+    if (!p) throw new Error();
+    expect(reflectPosOrder(p, ours)).toEqual({ paidCents: 89100 });
+    const less = pos({ payments: [] });
+    if (!less) throw new Error();
+    expect(reflectPosOrder(less, ours)).toEqual({});
+  });
+
+  it('anulado en el POS solo se avisa', () => {
+    const p = pos({ status: 'void' });
+    if (!p) throw new Error();
+    expect(reflectPosOrder(p, ours)).toEqual({ voided: true });
   });
 });
