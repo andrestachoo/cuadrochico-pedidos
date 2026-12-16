@@ -16,20 +16,22 @@ import type {
   StaffLoginResponse,
 } from '@cuadrochico/core';
 
-const ERROR_CODES: readonly ApiError['error'][] = [
-  'validation',
-  'quote',
-  'slot',
-  'captcha',
-  'not_cancellable',
-  'proof',
-  'not_found',
-  'unauthorized',
-  'forbidden',
-  'locked',
-  'payment_provider',
-  'internal',
-];
+/** Todos los códigos del contrato. El tipo obliga a agregar aquí cualquier código nuevo de `ApiError`. */
+const ERROR_CODES = {
+  validation: true,
+  quote: true,
+  slot: true,
+  captcha: true,
+  too_many_pending: true,
+  not_cancellable: true,
+  proof: true,
+  not_found: true,
+  unauthorized: true,
+  forbidden: true,
+  locked: true,
+  payment_provider: true,
+  internal: true,
+} satisfies Record<ApiError['error'], true>;
 
 /** Error de la API con el cuerpo `{ error }` del contrato. */
 export class ApiRequestError extends Error {
@@ -46,7 +48,8 @@ function isApiError(v: unknown): v is ApiError {
     typeof v === 'object' &&
     v !== null &&
     'error' in v &&
-    ERROR_CODES.includes((v as { error: unknown }).error as ApiError['error'])
+    typeof v.error === 'string' &&
+    Object.hasOwn(ERROR_CODES, v.error)
   );
 }
 
@@ -132,7 +135,6 @@ export const api = {
     request<CreateOrderResponse>('/api/orders', { method: 'POST', body: JSON.stringify(body) }),
   order: (code: string, token: string) =>
     request<OrderResponse>(`/api/orders/${enc(code)}${q({ t: token })}`),
-  /** Sube el comprobante tal cual (Blob con su tipo: image/jpeg, image/png, image/webp o application/pdf). */
   cancelOrder: (code: string, token: string) =>
     request<OrderResponse>(`/api/orders/${enc(code)}/cancel${q({ t: token })}`, { method: 'POST' }),
 };
