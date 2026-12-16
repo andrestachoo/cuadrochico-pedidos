@@ -63,23 +63,53 @@ async function restaurantToken(env: Env, now: number): Promise<string> {
   return body.token;
 }
 
-/** GET con el token de la sucursal. Un token vencido regresa 500 con `auth: false`: se pide otro una vez. */
-async function getJson(env: Env, path: string, now: number): Promise<unknown> {
+/** Error de la API de PoloTab con su código HTTP (p. ej. 404 al borrar un borrador que ya no existe). */
+export class PolotabError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Llamada con el token de la sucursal. Un token vencido regresa 500 con `auth: false`: se pide otro una vez.
+ * Los errores llevan el mensaje de PoloTab, para que el equipo vea el motivo en Telegram.
+ */
+export async function polotabRequest(
+  env: Env,
+  path: string,
+  init: { method?: 'GET' | 'POST' | 'DELETE'; json?: unknown } = {},
+  now = Date.now(),
+): Promise<unknown> {
+  const method = init.method ?? 'GET';
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await restaurantToken(env, now);
     const res = await fetch(`${API}${path}`, {
-      headers: { authorization: `Bearer ${token}` },
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
-    const body = (await res.json().catch(() => null)) as { auth?: boolean } | null;
+    const body = (await res.json().catch(() => null)) as { auth?: boolean; message?: unknown } | null;
     if (body && typeof body === 'object' && 'auth' in body && body.auth === false) {
       cachedToken = null;
       continue;
     }
-    if (!res.ok) throw new Error(`PoloTab respondió HTTP ${res.status} en ${path.split('?')[0]}.`);
+    if (!res.ok) {
+      const why = typeof body?.message === 'string' ? `: ${body.message.slice(0, 200)}` : '';
+      throw new PolotabError(
+        `PoloTab respondió HTTP ${res.status} en ${method} ${path.split('?')[0]}${why}.`,
+        res.status,
+      );
+    }
     return body;
   }
-  throw new Error('PoloTab no aceptó el token de la sucursal.');
+  throw new PolotabError('PoloTab no aceptó el token de la sucursal.', 401);
 }
 
 // ---------- Estado en D1
@@ -117,6 +147,11 @@ export async function polotabStatus(db: D1Database): Promise<PolotabStatus | nul
     error: r.error,
     problems: JSON.parse(r.problems_json) as string[],
   };
+}
+
+/** La última lectura buena de precios de PoloTab (con los ids que piden los pedidos), o `null`. */
+export async function storedPolotabPrices(db: D1Database): Promise<PolotabPrices | null> {
+  return parsePrices((await readRow(db))?.prices_json ?? null);
 }
 
 /** El menú con el que cotizan la tienda y el servidor: menu.json con los precios de PoloTab encima. */
@@ -160,7 +195,7 @@ export async function syncPolotabPrices(
   let raw: unknown;
   let error = '';
   try {
-    raw = await getJson(env, `menus/v1/channels/${map.channelId}/menus`, now.getTime());
+    raw = await polotabRequest(env, `menus/v1/channels/${map.channelId}/menus`, {}, now.getTime());
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   }

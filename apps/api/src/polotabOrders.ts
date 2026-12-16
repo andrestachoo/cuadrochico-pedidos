@@ -1,0 +1,329 @@
+/**
+ * Pedidos de mayoreo → POS de PoloTab.
+ *
+ * - Al confirmarse el pago, el pedido entra a PoloTab como BORRADOR (no lo ve la barra todavía), con el anticipo
+ *   como pago. Si el pago cambia antes de publicar, se reenvía con los mismos ids.
+ * - La mañana de la entrega se publica «en preparación» y aparece en la vista de entregas del POS.
+ * - Después, el POS manda: la tienda solo refleja «listo», «entregado» y lo cobrado en caja (webhook y cron).
+ * - Si se cancela en la tienda: el borrador se borra; uno publicado se anula.
+ *
+ * Nunca bloquea al cliente: si PoloTab falla, el pedido sigue confirmado, el cron reintenta cada 15 minutos y el
+ * equipo recibe un aviso por Telegram. Las reglas viven en core/polotab.ts; aquí solo red, D1 y avisos.
+ */
+import {
+  addDays,
+  buildPolotabOrder,
+  formatMXN,
+  localDate,
+  polotabMap,
+  polotabPublishDue,
+  type Quote,
+  readPosOrder,
+  reflectPosOrder,
+  type Settings,
+} from '@cuadrochico/core';
+import { transition } from './db';
+import { onPaymentUpdated, onStatusChanged } from './effects';
+import { type Env, settingsFor } from './env';
+import { getOrder, logEvent, type OrderRow } from './orders';
+import { PolotabError, polotabEnabled, polotabRequest, storedPolotabPrices } from './polotab';
+import { notifyTeam } from './telegram';
+
+/** Interruptor: con la llave de PoloTab y `POLOTAB_ORDERS = "on"` en wrangler.jsonc. */
+export function polotabOrdersEnabled(env: Env): boolean {
+  return polotabEnabled(env) && env.POLOTAB_ORDERS?.trim().toLowerCase() === 'on';
+}
+
+/** Fila de `polotab_orders`. */
+export interface PolotabOrderRow {
+  order_code: string;
+  polotab_id: string;
+  created_at: string;
+  sent_at: string | null;
+  sent_paid_cents: number | null;
+  published_at: string | null;
+  closed_at: string | null;
+  pos_status: string;
+  pos_paid_cents: number;
+  tried_at: string | null;
+  error: string;
+  error_alerted: string;
+  late_paid_alerted: number;
+}
+
+const ACTIVE = ['confirmed', 'ready'];
+const CANCELLED = ['cancelled', 'expired'];
+const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+const summary = (r: OrderRow) =>
+  `${r.code} · ${r.drinks} bebidas · ${r.customer_name} · ${r.slot_date} ${r.slot_time}`;
+
+async function readLink(db: D1Database, code: string): Promise<PolotabOrderRow | null> {
+  return db.prepare('SELECT * FROM polotab_orders WHERE order_code = ?').bind(code).first<PolotabOrderRow>();
+}
+
+async function updateLink(
+  db: D1Database,
+  code: string,
+  set: Partial<Omit<PolotabOrderRow, 'order_code' | 'polotab_id' | 'created_at'>>,
+): Promise<void> {
+  const keys = Object.keys(set) as (keyof typeof set)[];
+  if (!keys.length) return;
+  await db
+    .prepare(`UPDATE polotab_orders SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE order_code = ?`)
+    .bind(...keys.map((k) => set[k] ?? null), code)
+    .run();
+}
+
+/** Guarda el error y lo avisa al equipo una sola vez (hasta que cambie el motivo). */
+async function recordError(env: Env, r: OrderRow, link: PolotabOrderRow, error: string, now: Date) {
+  await updateLink(env.DB, r.code, { error, tried_at: now.toISOString() });
+  if (link.error_alerted === error) return;
+  await logEvent(env.DB, r.code, 'polotab_error', error);
+  const sent = await notifyTeam(
+    env,
+    `⚠️ PoloTab falló con el pedido ${summary(r)}:\n${error}\nSe reintenta cada 15 minutos. Si no ha entrado al POS y la entrega es pronto, captúralo a mano.`,
+  );
+  if (sent) await updateLink(env.DB, r.code, { error_alerted: error });
+}
+
+/**
+ * Pone al día un pedido en PoloTab. Lo llaman el cron (todos los pendientes), los cambios de estado o pago de la
+ * tienda y el webhook de PoloTab. Es idempotente: llamarlo de más no duplica nada.
+ */
+export async function syncPolotabOrder(env: Env, code: string, now = new Date()): Promise<void> {
+  if (!polotabOrdersEnabled(env)) return;
+  const r = await getOrder(env.DB, code);
+  if (!r) return;
+  let link = await readLink(env.DB, code);
+  if (link?.closed_at) return;
+  if (!link && !ACTIVE.includes(r.status)) return; // Nunca se mandó: nada que hacer.
+
+  const settings = settingsFor(env);
+  try {
+    if (CANCELLED.includes(r.status) && link) return await cancelInPos(env, r, link, now);
+    if (!ACTIVE.includes(r.status) && !link?.published_at) return;
+    if (!link) {
+      await env.DB.prepare(
+        `INSERT INTO polotab_orders (order_code, polotab_id, created_at) VALUES (?, ?, ?)
+         ON CONFLICT (order_code) DO NOTHING`,
+      )
+        .bind(code, crypto.randomUUID(), now.toISOString())
+        .run();
+      link = await readLink(env.DB, code);
+      if (!link) return;
+    }
+    if (link.published_at) return await reflectFromPos(env, r, link, settings);
+    if (!ACTIVE.includes(r.status)) return;
+    await sendDraft(env, r, link, settings, now);
+  } catch (err) {
+    console.error('polotab pedido', code, err);
+    if (link) await recordError(env, r, link, errText(err), now);
+  }
+}
+
+/** Manda (o reenvía) el borrador y, si ya es la mañana de la entrega, lo publica. */
+async function sendDraft(env: Env, r: OrderRow, link: PolotabOrderRow, settings: Settings, now: Date) {
+  const nowIso = now.toISOString();
+  const needsSend = !link.sent_at || link.sent_paid_cents !== r.paid_cents || !!link.error;
+  // Antes de reenviar, ver cómo está: si una publicación se cortó a medias, reenviar el borrador lo regresaría.
+  if (needsSend && link.sent_at) {
+    const current = await polotabRequest(env, `orders/v1/orders/${link.polotab_id}`).then(
+      readPosOrder,
+      (err) => {
+        if (err instanceof PolotabError && err.status === 404) return null;
+        throw err;
+      },
+    );
+    if (current && current.status !== 'draft') {
+      await updateLink(env.DB, r.code, { published_at: nowIso, pos_status: current.status, error: '' });
+      await logEvent(env.DB, r.code, 'polotab_published', 'ya estaba publicado en el POS');
+      return;
+    }
+  }
+  if (needsSend) {
+    const built = buildPolotabOrder(
+      {
+        code: r.code,
+        polotabId: link.polotab_id,
+        customerName: r.customer_name,
+        customerPhone: r.customer_phone,
+        notes: r.notes,
+        fulfillment: r.fulfillment_type,
+        deliveryAddress: r.delivery_address,
+        deliveryReferences: r.delivery_references,
+        slot: { date: r.slot_date, time: r.slot_time },
+        quote: JSON.parse(r.quote_json) as Quote,
+        paidCents: r.paid_cents,
+        paymentMethod: r.payment_method,
+        mpPaymentId: r.mp_payment_id,
+      },
+      await storedPolotabPrices(env.DB),
+      polotabMap,
+      settings.timezone,
+    );
+    if (!built.ok) return recordError(env, r, link, built.error, now);
+    const pos = readPosOrder(
+      await polotabRequest(env, 'orders/v1/orders', { method: 'POST', json: built.body }, now.getTime()),
+    );
+    if (pos?.totalCents != null && pos.totalCents !== r.total_cents)
+      return recordError(
+        env,
+        r,
+        link,
+        `PoloTab calculó un total de ${formatMXN(pos.totalCents)} y el pedido es de ${formatMXN(r.total_cents)}: se queda como borrador sin publicar. Revísalo en el POS.`,
+        now,
+      );
+    await updateLink(env.DB, r.code, {
+      sent_at: nowIso,
+      sent_paid_cents: r.paid_cents,
+      tried_at: nowIso,
+      error: '',
+      error_alerted: '',
+      pos_status: pos?.status ?? 'draft',
+    });
+    await logEvent(
+      env.DB,
+      r.code,
+      'polotab_draft',
+      link.sent_at ? `borrador actualizado (pagado ${r.paid_cents} centavos)` : `borrador ${link.polotab_id}`,
+    );
+  }
+  if (!polotabPublishDue({ date: r.slot_date, time: r.slot_time }, now, settings.timezone)) return;
+  await polotabRequest(
+    env,
+    `orders/v1/orders/${link.polotab_id}/publish`,
+    { method: 'POST', json: { status: 'in_progress' } },
+    now.getTime(),
+  );
+  await updateLink(env.DB, r.code, { published_at: nowIso, pos_status: 'in_progress' });
+  await logEvent(env.DB, r.code, 'polotab_published', 'en la vista de entregas del POS');
+}
+
+/** Cancelado en la tienda: el borrador se borra y uno publicado se anula (PoloTab marca sus pagos como reembolsados). */
+async function cancelInPos(env: Env, r: OrderRow, link: PolotabOrderRow, now: Date) {
+  if (!link.sent_at && !link.published_at) {
+    await updateLink(env.DB, r.code, { closed_at: now.toISOString() });
+    return;
+  }
+  let detail: string;
+  if (link.published_at) {
+    await polotabRequest(
+      env,
+      `orders/v1/orders/${link.polotab_id}/void`,
+      { method: 'POST', json: { voidReason: 'Cancelado en la tienda de mayoreo' } },
+      now.getTime(),
+    );
+    detail = 'anulado en el POS';
+  } else {
+    try {
+      await polotabRequest(env, `orders/v1/orders/${link.polotab_id}`, { method: 'DELETE' }, now.getTime());
+    } catch (err) {
+      if (!(err instanceof PolotabError && err.status === 404)) throw err;
+    }
+    detail = 'borrador eliminado del POS';
+  }
+  await updateLink(env.DB, r.code, { closed_at: now.toISOString(), error: '', error_alerted: '' });
+  await logEvent(env.DB, r.code, 'polotab_closed', detail);
+}
+
+/** Ya publicado: el POS manda. Se lee el pedido de PoloTab y se refleja en la tienda. */
+async function reflectFromPos(env: Env, r: OrderRow, link: PolotabOrderRow, settings: Settings) {
+  const pos = readPosOrder(await polotabRequest(env, `orders/v1/orders/${link.polotab_id}`));
+  if (!pos) throw new Error('PoloTab respondió algo que no es un pedido.');
+
+  if (pos.status === 'void' && link.pos_status !== 'void')
+    await notifyTeam(
+      env,
+      `⚠️ Anularon en el POS el pedido de mayoreo ${summary(r)}. En la tienda sigue activo${r.paid_cents ? ` y lleva ${formatMXN(r.paid_cents)} pagados` : ''}: un gerente decide si se cancela desde el admin.`,
+    );
+  // Un pago registrado en la tienda después de publicar no llega solo al POS.
+  if (r.paid_cents > pos.paidCents && r.paid_cents > link.late_paid_alerted && pos.status !== 'void') {
+    const sent = await notifyTeam(
+      env,
+      `💳 El pedido ${summary(r)} lleva ${formatMXN(r.paid_cents)} pagados en la tienda, pero el POS solo tiene ${formatMXN(pos.paidCents)}. Registra la diferencia (${formatMXN(r.paid_cents - pos.paidCents)}) en el POS para no cobrarla dos veces.`,
+    );
+    if (sent) await updateLink(env.DB, r.code, { late_paid_alerted: r.paid_cents });
+  }
+  await updateLink(env.DB, r.code, {
+    pos_status: pos.status,
+    pos_paid_cents: pos.paidCents,
+    error: '',
+    error_alerted: '',
+  });
+
+  const action = reflectPosOrder(pos, {
+    status: r.status,
+    paidCents: r.paid_cents,
+    totalCents: r.total_cents,
+  });
+  if (!action.status && action.paidCents === undefined) return;
+  const set: { status?: OrderRow['status']; paid_cents?: number } = {};
+  const changes: string[] = [];
+  if (action.status) {
+    set.status = action.status;
+    changes.push(`${r.status} → ${action.status}`);
+  }
+  if (action.paidCents !== undefined) {
+    set.paid_cents = action.paidCents;
+    changes.push(`pagado ${r.paid_cents} → ${action.paidCents} centavos`);
+  }
+  const updated = await transition(env.DB, r.code, r.status, set, {
+    type: action.status ? 'status' : 'payment',
+    detail: `${changes.join('; ')} (desde el POS)`,
+  });
+  if (!updated) return; // Alguien más lo cambió: el siguiente ciclo lo vuelve a ver.
+  if (updated.status !== r.status) await onStatusChanged(env, updated, r.status, settings, 'system');
+  else await onPaymentUpdated(env, updated, r.paid_cents, settings);
+  if (action.status === 'completed' && updated.paid_cents < updated.total_cents)
+    await notifyTeam(
+      env,
+      `⚠️ Entregaron en el POS el pedido ${summary(updated)} con ${formatMXN(updated.total_cents - updated.paid_cents)} sin cobrar.`,
+    );
+}
+
+/**
+ * Cron: manda los borradores que falten, publica los del día, refleja los publicados y limpia los cancelados.
+ * Solo pedidos con entrega desde ayer en adelante.
+ */
+export async function syncPolotabOrders(env: Env, now = new Date()): Promise<void> {
+  if (!polotabOrdersEnabled(env)) return;
+  const since = addDays(localDate(now, settingsFor(env).timezone), -1);
+  const { results } = await env.DB.prepare(
+    `SELECT o.code FROM orders o LEFT JOIN polotab_orders p ON p.order_code = o.code
+     WHERE (o.status IN ('confirmed', 'ready') AND o.slot_date >= ?)
+        OR (p.order_code IS NOT NULL AND p.closed_at IS NULL AND o.status IN ('cancelled', 'expired'))
+     ORDER BY o.slot_date, o.slot_time LIMIT 100`,
+  )
+    .bind(since)
+    .all<{ code: string }>();
+  for (const { code } of results) await syncPolotabOrder(env, code, now);
+}
+
+/** Webhook `orders.*` de PoloTab: solo se usa el id; el pedido siempre se vuelve a pedir a la API. */
+export async function onPolotabOrderEvent(env: Env, polotabId: string): Promise<void> {
+  if (!polotabOrdersEnabled(env)) return;
+  const link = await env.DB.prepare('SELECT order_code FROM polotab_orders WHERE polotab_id = ?')
+    .bind(polotabId)
+    .first<{ order_code: string }>();
+  if (link) await syncPolotabOrder(env, link.order_code);
+}
+
+export interface PolotabOrdersStatus {
+  sent: number;
+  errors: { code: string; error: string }[];
+}
+
+/** Para «Estado de la configuración»: cuántos pedidos activos están en el POS y cuáles fallan. */
+export async function polotabOrdersStatus(db: D1Database): Promise<PolotabOrdersStatus> {
+  const { results } = await db
+    .prepare(
+      `SELECT p.order_code AS code, p.error, p.sent_at FROM polotab_orders p
+       JOIN orders o ON o.code = p.order_code
+       WHERE p.closed_at IS NULL AND o.status IN ('confirmed', 'ready')`,
+    )
+    .all<{ code: string; error: string; sent_at: string | null }>();
+  return {
+    sent: results.filter((x) => x.sent_at && !x.error).length,
+    errors: results.filter((x) => x.error).map(({ code, error }) => ({ code, error })),
+  };
+}
