@@ -159,6 +159,12 @@ Mercado Pago o el equipo a mano.
 
 ### 3.7 Reglas técnicas que no se negocian
 
+> Así quedó en 1.3.0: los ids de líneas, pago y descuento salen del id del pedido en PoloTab (`derivedUuid`), así
+> que reintentar manda siempre los mismos. Antes de reenviar un borrador se lee el pedido: si ya estaba
+> publicado, no se toca. Pendiente de la primera prueba real: cómo se ve el borrador en el POS, que PoloTab
+> acepte los pagos `bank_transfer` y `other`, y que su `totalAmount` coincida con el nuestro (si no, el pedido se
+> queda como borrador y Telegram avisa).
+
 - **Nunca bloquear al cliente por PoloTab.** Si PoloTab falla, el pedido sigue confirmado en nuestra app; una
   cola en D1 (`polotab_sync`: id de PoloTab, ids de líneas y pagos, último intento, último error) reintenta
   desde el cron y avisa si a 24 h de la entrega sigue sin entrar.
@@ -265,7 +271,7 @@ Falta:
 | Etapa | Qué | Listo cuando |
 |---|---|---|
 | 0 · Probar (1–2 días) | Crear app en la consola, cuenta de prueba, copiar 2–3 bebidas del menú. Probar borrador → publicar, `estimatedPickupAt` en el POS, anticipo + cobro de saldo, anular y webhooks. En el restaurante real, solo **lectura** del catálogo para armar `polotab-map.json` y confirmar que los precios coinciden con `menu.json`. | Se resolvieron los [VERIFICAR]. |
-| 1 · Mayoreo → POS | Función pura y pruebas en `core`, cliente en `apps/api`, tabla `polotab_sync`, cron de publicación, webhook que refleja estados y pagos, aviso de discrepancias. Interruptor en `settings.json` para apagarlo. | Un pedido real de mayoreo se cobró y entregó desde el POS y cuadró al centavo. |
+| 1 · Mayoreo → POS | **Construido en 1.3.0** (falta probarlo con un pedido real): `buildPolotabOrder` y pruebas en `core`, `apps/api/src/polotabOrders.ts`, tabla `polotab_orders`, publicación desde el cron, webhook y cron que reflejan estados y pagos, aviso de discrepancias. Interruptor: `POLOTAB_ORDERS` en `wrangler.jsonc` (activación en `docs/pedidos/operacion.md`, paso 7). | Un pedido real de mayoreo se cobró y entregó desde el POS y cuadró al centavo. |
 | 2 · Avisos y caja | Avisos push al POS; corte de caja en el cierre de turno. | — |
 | 3 · Ventas → inventario | Equivalencias producto ↔ receta, consumo teórico, merma y margen en la app del equipo. | — |
 

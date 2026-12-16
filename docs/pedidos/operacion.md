@@ -188,6 +188,35 @@ Qué bebidas se venden en mayoreo, sus fotos y textos siguen en `menu.json`; el 
 **Si agregas una opción nueva en PoloTab** (p. ej. un jarabe), la tienda solo la cobra con el precio de PoloTab
 cuando su id está en `polotab-map.json`; mientras tanto usa el de `menu.json`.
 
+### 7. Pedidos pagados al POS de PoloTab
+
+**Qué hace:** cada pedido de mayoreo pagado entra solo a PoloTab, para que la barra lo vea en la vista de
+entregas del POS y el saldo se cobre ligado al pedido.
+
+- Al confirmarse el pago (Mercado Pago o transferencia confirmada en el admin) se crea como **borrador**: todavía
+  no aparece en la cola de la barra. Lleva los productos de mostrador, «Frio» y «Tolva» donde el POS los pide,
+  la nota de cold brew, un **descuento fijo** para que el total sea exactamente el de la tienda y el anticipo como
+  pago (transferencia → «transferencia»; Mercado Pago → «otro» con el número de pago).
+- A las **7:00 del día de la entrega** (o 3 h antes si la entrega es más temprano) se publica **en preparación**.
+- Desde ahí **el POS manda**: cuando el barista lo marca listo, el cliente recibe el correo de «listo»; cuando cobra
+  el saldo y lo cierra, el pedido queda entregado y pagado en la tienda. No hay que tocar el admin.
+- Si se cancela en la tienda, el borrador se borra; si ya estaba publicado, se anula en el POS.
+- Si PoloTab falla, el pedido **sigue confirmado**; el cron reintenta cada 15 minutos y Telegram avisa una vez.
+  También avisa si alguien lo anula en el POS (la tienda no cancela sola) o si se registra un pago en el admin
+  después de publicar (hay que registrarlo también en el POS).
+
+**Para prenderlo** (requiere el paso 6):
+
+1. En `apps/api/wrangler.jsonc`, cambia `"POLOTAB_ORDERS": "off"` a `"on"` y publica. Los pedidos pagados que
+   ya estaban por entregar también se mandan.
+2. En el webhook de PoloTab (paso 6) agrega los eventos `orders.created` y `orders.updated`. Sin webhook
+   también funciona: el cron revisa cada 15 minutos.
+3. Revisa **Pedidos al POS** en _Estado de la configuración_ y, la primera vez, abre el borrador en el POS para
+   confirmar que se ve bien.
+
+**Regla para la barra:** un pedido de mayoreo que ya entró solo **no se vuelve a capturar** en el POS (sería una
+venta doble). Para apagarlo, regresa `POLOTAB_ORDERS` a `"off"`.
+
 ---
 
 ## Día a día
