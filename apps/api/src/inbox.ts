@@ -14,6 +14,7 @@ import {
   stockFromCount,
 } from '@cuadrochico/core';
 import type { Env } from './env';
+import { timeout } from './http';
 import { activityStatement } from './team';
 import { notifyTeam } from './telegram';
 
@@ -139,7 +140,7 @@ export async function readStock(db: D1Database): Promise<StockItem[]> {
 export async function importFormEntries(env: Env, now = new Date()): Promise<number | null> {
   const url = env.TEAM_INBOX_FORM_CSV_URL?.trim();
   if (!url?.startsWith('https://')) return null;
-  const res = await fetch(url, { redirect: 'follow' });
+  const res = await fetch(url, { redirect: 'follow', signal: timeout() });
   if (!res.ok) throw new Error(`No se pudo leer el buzón del Form (HTTP ${res.status})`);
   const all = parseInboxCsv(await res.text());
   // Solo las que faltan: el Form trae toda la historia y D1 limita cuántas sentencias van por lote.

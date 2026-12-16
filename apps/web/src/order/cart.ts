@@ -15,7 +15,7 @@ import {
 /** Una línea del carrito: bebida + variante + opciones. Dos líneas con la misma configuración se juntan. */
 export type CartLine = OrderLineInput & { key: string };
 
-export const lineKey = (l: Pick<OrderLineInput, 'itemId' | 'variantId' | 'options'>) =>
+const lineKey = (l: Pick<OrderLineInput, 'itemId' | 'variantId' | 'options'>) =>
   [
     l.itemId,
     l.variantId,

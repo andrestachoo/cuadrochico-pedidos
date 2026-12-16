@@ -132,7 +132,7 @@ export async function insertOrder(
   return (res?.meta.changes ?? 0) > 0;
 }
 
-export const optionsLabel = (l: Pick<PricedLine, 'options'>) => l.options.map((o) => o.label).join(', ');
+const optionsLabel = (l: Pick<PricedLine, 'options'>) => l.options.map((o) => o.label).join(', ');
 
 /**
  * Cambia el estado solo si sigue siendo `from` (evita carreras entre webhook, admin y cron)

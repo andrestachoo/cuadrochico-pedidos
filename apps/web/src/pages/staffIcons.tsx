@@ -61,12 +61,6 @@ export const IconList = () => (
     <path d="M18 13h20M18 24h20M18 35h20M10 13h.01M10 24h.01M10 35h.01" />
   </Icon>
 );
-export const IconClock = () => (
-  <Icon>
-    <circle cx="24" cy="24" r="17" />
-    <path d="M24 14v10l6 4" />
-  </Icon>
-);
 export const IconPhone = () => (
   <Icon size={16}>
     <path d="M14 7h-4a3 3 0 0 0-3 3c0 17 14 31 31 31a3 3 0 0 0 3-3v-4l-8-4-4 4c-5-2-9-6-11-11l4-4Z" />

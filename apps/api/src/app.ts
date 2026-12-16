@@ -42,6 +42,7 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { alertError } from './alerts';
 import { configChecks } from './config';
+import { esc } from './customerMail';
 import { bookingsBetween, insertOrder, transition } from './db';
 import {
   onExpired,
@@ -56,7 +57,15 @@ import { type AppEnv, type Env, settingsFor } from './env';
 import { sendMail } from './mail';
 import { createPreference, feeCents, getPayment, toCents, verifySignature } from './mercadopago';
 import { orderAccessToken, orderUrl } from './orderLink';
-import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
+import {
+  type EventRow,
+  eventStatement,
+  getOrder,
+  logEvent,
+  type OrderRow,
+  toAdminOrder,
+  toPublicOrder,
+} from './orders';
 import { menuFor, syncPolotabPrices } from './polotab';
 import { onPolotabOrderEvent, syncPolotabOrder } from './polotabOrders';
 import { newOrderCode, safeEqual, sha256Hex } from './security';
@@ -81,6 +90,23 @@ function background(c: C, p: Promise<unknown>) {
   } catch {
     // Sin ExecutionContext (no debería pasar en Workers): el efecto corre igual sin esperar.
   }
+}
+
+/**
+ * Después de guardar un cambio de estado o de pago: avisos, correos y calendario (effects.ts) y el pedido en el
+ * POS de PoloTab. Todo corre después de responder.
+ */
+function afterOrderChange(
+  c: C,
+  updated: OrderRow,
+  prev: OrderRow,
+  settings: Settings,
+  by: 'customer' | 'admin' | 'system',
+) {
+  if (updated.status !== prev.status)
+    background(c, onStatusChanged(c.env, updated, prev.status, settings, by));
+  else background(c, onPaymentUpdated(c.env, updated, prev.paid_cents, settings));
+  background(c, syncPolotabOrder(c.env, updated.code));
 }
 
 function paymentFor(r: OrderRow, settings: Settings): PaymentInstructions | null {
@@ -362,11 +388,12 @@ app.post('/api/orders/:code/comprobante', async (c) => {
       `UPDATE orders SET proof_uploaded_at = ?, expires_at = MAX(COALESCE(expires_at, ''), ?), updated_at = ?
        WHERE code = ? AND status = 'pending_payment'`,
     ).bind(nowIso, deliveryIso, nowIso, row.code),
-    c.env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
+    eventStatement(
+      c.env.DB,
       row.code,
-      nowIso,
       'proof',
       `${replaced ? 'comprobante reemplazado' : 'comprobante subido'} (${contentType}, ${Math.round(data.byteLength / 1000)} KB)`,
+      now,
     ),
   ]);
   if (!upd || upd.meta.changes === 0) return proofFail('invalid_status');
@@ -413,13 +440,12 @@ app.post('/api/orders/:code/cancel', async (c) => {
       problem: 'invalid_status',
       message: cancelProblemMessage('invalid_status', settings),
     });
-  background(c, onStatusChanged(c.env, updated, row.status, settings, 'customer'));
-  background(c, syncPolotabOrder(c.env, updated.code));
+  afterOrderChange(c, updated, row, settings, 'customer');
   const body: OrderResponse = { order: toPublicOrder(updated, settings, now), payment: null };
   return c.json(body);
 });
 
-// ---------- Mercado Pago
+// ---------- Webhooks (PoloTab y Mercado Pago)
 
 /**
  * Webhook de PoloTab. Del aviso solo se usa el tipo y el id, nunca su contenido: un cambio de precio o de menú
@@ -495,14 +521,9 @@ app.post('/api/webhooks/mercadopago', async (c) => {
     },
     { type: 'status', detail: `${row.status} → confirmed (Mercado Pago, ${detail})` },
   );
-  if (updated) {
-    background(c, onStatusChanged(env, updated, row.status, settings, 'system'));
-    background(c, syncPolotabOrder(env, updated.code));
-  }
+  if (updated) afterOrderChange(c, updated, row, settings, 'system');
   return c.json({ ok: true });
 });
-
-// ---------- Administración
 
 // ---------- Equipo: login con PIN
 
@@ -538,6 +559,8 @@ app.post('/api/staff/login', async (c) => {
 // ---------- Equipo: precios, recetas y ajustes compartidos (app del equipo)
 
 app.route('/api/equipo', team);
+
+// ---------- Administración (admin de pedidos: gerentes y baristas)
 
 app.use('/api/admin/*', async (c, next) => {
   const header = c.req.header('authorization') ?? '';
@@ -656,10 +679,7 @@ app.patch('/api/admin/orders/:code', async (c) => {
           message: 'El pedido cambió mientras lo editabas. Recarga.',
         });
       current = updated;
-      background(c, onStatusChanged(env, current, row.status, settings, 'admin'));
-      if (current.status === row.status)
-        background(c, onPaymentUpdated(env, current, row.paid_cents, settings));
-      background(c, syncPolotabOrder(env, code));
+      afterOrderChange(c, current, row, settings, 'admin');
     }
   }
   if (note) await logEvent(env.DB, code, 'note', `${note} (${actor.name})`);
@@ -708,7 +728,7 @@ app.post('/api/admin/estado/prueba', async (c) => {
       to: parsed.data.to,
       subject: 'Correo de prueba · Cuadrochico',
       text: `Este es un correo de prueba que mandó ${who} desde el admin de pedidos. Si te llegó, los correos a clientes funcionan.`,
-      html: `<p>Este es un correo de prueba que mandó ${who.replace(/[<>&"']/g, '')} desde el admin de pedidos.</p><p>Si te llegó, los correos a clientes funcionan.</p>`,
+      html: `<p>Este es un correo de prueba que mandó ${esc(who)} desde el admin de pedidos.</p><p>Si te llegó, los correos a clientes funcionan.</p>`,
     });
     body = problem
       ? { ok: false, detail: `No se pudo mandar: ${problem}` }
@@ -723,8 +743,7 @@ app.get('/api/admin/orders/:code/comprobante', async (c) => {
     .bind(c.req.param('code').toUpperCase())
     .first<{ content_type: string; data: ArrayBuffer | number[] }>();
   if (!proof) return fail(c, 404, { error: 'not_found' });
-  const bytes = proof.data instanceof ArrayBuffer ? new Uint8Array(proof.data) : new Uint8Array(proof.data);
-  return new Response(bytes, {
+  return new Response(new Uint8Array(proof.data), {
     headers: {
       'content-type': proof.content_type,
       'cache-control': 'private, no-store',
@@ -752,12 +771,7 @@ export async function expireOverdue(env: Env, now = new Date()): Promise<string[
   if (codes.length)
     await env.DB.batch(
       codes.map((code) =>
-        env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
-          code,
-          nowIso,
-          'status',
-          'pending_payment → expired (sin pago a tiempo)',
-        ),
+        eventStatement(env.DB, code, 'status', 'pending_payment → expired (sin pago a tiempo)', now),
       ),
     );
   await onExpired(env, results, settingsFor(env));
@@ -792,12 +806,7 @@ export async function remindMissingProofs(env: Env, now = new Date()): Promise<s
   // El evento va primero: si el correo tarda y el cron vuelve a correr, no se manda dos veces.
   await env.DB.batch(
     due.map((r) =>
-      env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
-        r.code,
-        nowIso,
-        'proof_reminder',
-        'recordatorio de comprobante al cliente',
-      ),
+      eventStatement(env.DB, r.code, 'proof_reminder', 'recordatorio de comprobante al cliente', now),
     ),
   );
   await onProofReminder(env, due, settingsFor(env));
@@ -830,15 +839,9 @@ export async function remindUpcomingOrders(env: Env, now = new Date()): Promise<
     ),
   );
   if (!due.length) return [];
-  const nowIso = now.toISOString();
   await env.DB.batch(
     due.map((r) =>
-      env.DB.prepare('INSERT INTO order_events (order_code, at, type, detail) VALUES (?, ?, ?, ?)').bind(
-        r.code,
-        nowIso,
-        'slot_reminder',
-        'recordatorio de la entrega al cliente',
-      ),
+      eventStatement(env.DB, r.code, 'slot_reminder', 'recordatorio de la entrega al cliente', now),
     ),
   );
   await onSlotReminder(env, due, settings, now);

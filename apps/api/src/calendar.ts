@@ -11,6 +11,7 @@ import {
   zonedToUtc,
 } from '@cuadrochico/core';
 import type { Env } from './env';
+import { timeout } from './http';
 import { base64url, toHex } from './security';
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
@@ -73,6 +74,7 @@ async function accessToken(env: Env): Promise<string> {
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion: await signJwt(sa, Math.floor(now / 1000)),
     }),
+    signal: timeout(),
   });
   if (!res.ok) throw new Error(`Google OAuth respondió ${res.status}: ${await res.text()}`);
   const data = (await res.json()) as { access_token: string; expires_in: number };
@@ -95,7 +97,7 @@ export interface CalendarOrder {
   notes: string;
 }
 
-export function eventBody(o: CalendarOrder, settings: Settings) {
+function eventBody(o: CalendarOrder, settings: Settings) {
   const start = zonedToUtc(o.slot.date, o.slot.time, settings.timezone);
   const end = new Date(start.getTime() + settings.slotMinutes * 60_000);
   const firstName = o.customerName.trim().split(/\s+/)[0] ?? '';
@@ -143,7 +145,12 @@ export async function upsertOrderEvent(env: Env, o: CalendarOrder, settings: Set
   const token = await accessToken(env);
   const body = eventBody(o, settings);
   const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
-  const res = await fetch(eventsUrl(env), { method: 'POST', headers, body: JSON.stringify(body) });
+  const res = await fetch(eventsUrl(env), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    signal: timeout(),
+  });
   if (res.ok) return;
   if (res.status !== 409) throw new Error(`Google Calendar respondió ${res.status}: ${await res.text()}`);
   // Ya existe (reintento o evento cancelado antes): se reemplaza con el mismo id.
@@ -151,6 +158,7 @@ export async function upsertOrderEvent(env: Env, o: CalendarOrder, settings: Set
     method: 'PUT',
     headers,
     body: JSON.stringify(body),
+    signal: timeout(),
   });
   if (!put.ok) throw new Error(`Google Calendar respondió ${put.status}: ${await put.text()}`);
 }
@@ -161,6 +169,7 @@ export async function deleteOrderEvent(env: Env, code: string): Promise<void> {
   const res = await fetch(`${eventsUrl(env)}/${eventIdFor(code)}`, {
     method: 'DELETE',
     headers: { authorization: `Bearer ${token}` },
+    signal: timeout(),
   });
   if (!res.ok && res.status !== 404 && res.status !== 410)
     throw new Error(`Google Calendar respondió ${res.status}: ${await res.text()}`);

@@ -50,6 +50,10 @@ export interface EventRow {
   detail: string;
 }
 
+/** «CC-7K3Q · 12 bebidas · Ana · 2026-12-20 10:00», para los avisos del equipo. */
+export const orderSummary = (r: OrderRow) =>
+  `${r.code} · ${r.drinks} bebidas · ${r.customer_name} · ${r.slot_date} ${r.slot_time}`;
+
 export async function getOrder(db: D1Database, code: string): Promise<OrderRow | null> {
   return db.prepare('SELECT * FROM orders WHERE code = ?').bind(code).first<OrderRow>();
 }

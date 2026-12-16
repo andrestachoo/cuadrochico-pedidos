@@ -6,6 +6,7 @@
  */
 import { type ExcelPrices, parseExcelPrices, type TeamExcelStatus, teamKey } from '@cuadrochico/core';
 import type { Env } from './env';
+import { timeout } from './http';
 import {
   activityStatement,
   describeIngredient,
@@ -17,7 +18,7 @@ import {
 const BY = 'Excel';
 
 /** Una o varias ligas (Finanzas CC, Finanzas Cocina…), separadas por espacios, comas o saltos de línea. */
-export const excelUrls = (env: Env) =>
+const excelUrls = (env: Env) =>
   (env.EXCEL_PRICES_CSV_URL ?? '')
     .split(/[\s,]+/)
     .map((u) => u.trim())
@@ -30,7 +31,7 @@ async function readAll(urls: string[]): Promise<ExcelPrices> {
   const seen = new Set<string>();
   for (const [n, url] of urls.entries()) {
     const label = urls.length > 1 ? ` (Excel ${n + 1})` : '';
-    const res = await fetch(url, { redirect: 'follow' });
+    const res = await fetch(url, { redirect: 'follow', signal: timeout() });
     if (!res.ok) throw new Error(`No se pudo leer el Excel${label} (HTTP ${res.status})`);
     const one = parseExcelPrices(await res.text());
     problems.push(...one.problems.map((p) => ({ ...p, name: p.name + label })));

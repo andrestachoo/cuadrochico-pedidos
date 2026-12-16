@@ -1,3 +1,4 @@
+import { timeout } from './http';
 import { hmacSha256Hex, safeEqual } from './security';
 
 const API = 'https://api.mercadopago.com';
@@ -21,6 +22,7 @@ export async function createPreference(accessToken: string, p: PreferenceInput):
       'content-type': 'application/json',
       'x-idempotency-key': p.code,
     },
+    signal: timeout(),
     body: JSON.stringify({
       items: [
         { id: p.code, title: p.title, quantity: 1, currency_id: 'MXN', unit_price: p.amountCents / 100 },
@@ -50,6 +52,7 @@ export interface Payment {
 export async function getPayment(accessToken: string, id: string): Promise<Payment> {
   const res = await fetch(`${API}/v1/payments/${encodeURIComponent(id)}`, {
     headers: { authorization: `Bearer ${accessToken}` },
+    signal: timeout(),
   });
   if (!res.ok) throw new Error(`Mercado Pago respondió ${res.status} al consultar el pago ${id}`);
   return (await res.json()) as Payment;
@@ -68,6 +71,7 @@ export async function refundPayment(accessToken: string, id: string, idempotency
       'x-idempotency-key': idempotencyKey,
     },
     body: '{}',
+    signal: timeout(),
   });
   if (!res.ok) throw new Error(`Mercado Pago respondió ${res.status}: ${await res.text()}`);
 }

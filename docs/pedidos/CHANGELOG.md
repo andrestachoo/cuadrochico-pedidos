@@ -4,6 +4,21 @@ Versiones con [semver](https://semver.org/lang/es/): **mayor** si cambia algo qu
 hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las tres partes del monorepo
 (`packages/core`, `apps/api`, `apps/web`) llevan la misma versión.
 
+## 1.3.2 · pulido
+
+**Para clientes**
+
+- Si ya tienes varios pedidos sin pagar, la tienda ahora te dice exactamente eso en vez de un error genérico.
+
+**Para el equipo**
+
+- Arreglo: los pedidos pagados se quedaban atorados como borrador con «PoloTab calculó un total de −$…». PoloTab
+  no suma las bebidas de un borrador, así que ese total no sirve para comparar. Ahora el total se revisa al
+  publicar, la mañana de la entrega, y si no cuadra llega un aviso a Telegram. Los pedidos atorados se arreglan
+  solos en la siguiente revisión (cada 15 minutos).
+- Toda llamada a otro servicio (Mercado Pago, PoloTab, correo, Telegram, calendario) se corta a los 10 segundos
+  en lugar de quedarse colgada. Limpieza interna del código sin cambios visibles.
+
 ## 1.3.1 · pedidos al POS prendidos
 
 **Para el equipo**

@@ -22,10 +22,11 @@ import {
   reflectPosOrder,
   type Settings,
 } from '@cuadrochico/core';
+import { errText } from './alerts';
 import { transition } from './db';
 import { onPaymentUpdated, onStatusChanged } from './effects';
 import { type Env, settingsFor } from './env';
-import { getOrder, logEvent, type OrderRow } from './orders';
+import { getOrder, logEvent, type OrderRow, orderSummary } from './orders';
 import { PolotabError, polotabEnabled, polotabRequest, storedPolotabPrices } from './polotab';
 import { notifyTeam } from './telegram';
 
@@ -53,9 +54,6 @@ export interface PolotabOrderRow {
 
 const ACTIVE = ['confirmed', 'ready'];
 const CANCELLED = ['cancelled', 'expired'];
-const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
-const summary = (r: OrderRow) =>
-  `${r.code} · ${r.drinks} bebidas · ${r.customer_name} · ${r.slot_date} ${r.slot_time}`;
 
 async function readLink(db: D1Database, code: string): Promise<PolotabOrderRow | null> {
   return db.prepare('SELECT * FROM polotab_orders WHERE order_code = ?').bind(code).first<PolotabOrderRow>();
@@ -81,7 +79,7 @@ async function recordError(env: Env, r: OrderRow, link: PolotabOrderRow, error: 
   await logEvent(env.DB, r.code, 'polotab_error', error);
   const sent = await notifyTeam(
     env,
-    `⚠️ PoloTab falló con el pedido ${summary(r)}:\n${error}\nSe reintenta cada 15 minutos. Si no ha entrado al POS y la entrega es pronto, captúralo a mano.`,
+    `⚠️ PoloTab falló con el pedido ${orderSummary(r)}:\n${error}\nSe reintenta cada 15 minutos. Si no ha entrado al POS y la entrega es pronto, captúralo a mano.`,
   );
   if (sent) await updateLink(env.DB, r.code, { error_alerted: error });
 }
@@ -113,7 +111,6 @@ export async function syncPolotabOrder(env: Env, code: string, now = new Date())
       if (!link) return;
     }
     if (link.published_at) return await reflectFromPos(env, r, link, settings);
-    if (!ACTIVE.includes(r.status)) return;
     await sendDraft(env, r, link, settings, now);
   } catch (err) {
     console.error('polotab pedido', code, err);
@@ -162,17 +159,11 @@ async function sendDraft(env: Env, r: OrderRow, link: PolotabOrderRow, settings:
       settings.timezone,
     );
     if (!built.ok) return recordError(env, r, link, built.error, now);
+    // El total que regresa aquí no sirve para comparar: en un borrador PoloTab no suma las bebidas (siguen «en
+    // carrito») pero sí resta el descuento. Se revisa al publicar.
     const pos = readPosOrder(
       await polotabRequest(env, 'orders/v1/orders', { method: 'POST', json: built.body }, now.getTime()),
     );
-    if (pos?.totalCents != null && pos.totalCents !== r.total_cents)
-      return recordError(
-        env,
-        r,
-        link,
-        `PoloTab calculó un total de ${formatMXN(pos.totalCents)} y el pedido es de ${formatMXN(r.total_cents)}: se queda como borrador sin publicar. Revísalo en el POS.`,
-        now,
-      );
     await updateLink(env.DB, r.code, {
       sent_at: nowIso,
       sent_paid_cents: r.paid_cents,
@@ -197,6 +188,19 @@ async function sendDraft(env: Env, r: OrderRow, link: PolotabOrderRow, settings:
   );
   await updateLink(env.DB, r.code, { published_at: nowIso, pos_status: 'in_progress' });
   await logEvent(env.DB, r.code, 'polotab_published', 'en la vista de entregas del POS');
+  await checkPublishedTotal(env, r, link);
+}
+
+/** Ya publicado, PoloTab suma las bebidas: si su total no es el del pedido, se avisa una vez al publicar. */
+async function checkPublishedTotal(env: Env, r: OrderRow, link: PolotabOrderRow) {
+  const pos = await polotabRequest(env, `orders/v1/orders/${link.polotab_id}`).then(readPosOrder, () => null);
+  if (pos?.totalCents == null || pos.totalCents === r.total_cents) return;
+  const diff = `PoloTab calcula ${formatMXN(pos.totalCents)} y el pedido es de ${formatMXN(r.total_cents)}.`;
+  await logEvent(env.DB, r.code, 'polotab_error', diff);
+  await notifyTeam(
+    env,
+    `⚠️ El pedido ${orderSummary(r)} ya está en el POS, pero ${diff} Revisa el ticket antes de cobrar el saldo.`,
+  );
 }
 
 /** Cancelado en la tienda: el borrador se borra y uno publicado se anula (PoloTab marca sus pagos como reembolsados). */
@@ -234,13 +238,13 @@ async function reflectFromPos(env: Env, r: OrderRow, link: PolotabOrderRow, sett
   if (pos.status === 'void' && link.pos_status !== 'void')
     await notifyTeam(
       env,
-      `⚠️ Anularon en el POS el pedido de mayoreo ${summary(r)}. En la tienda sigue activo${r.paid_cents ? ` y lleva ${formatMXN(r.paid_cents)} pagados` : ''}: un gerente decide si se cancela desde el admin.`,
+      `⚠️ Anularon en el POS el pedido de mayoreo ${orderSummary(r)}. En la tienda sigue activo${r.paid_cents ? ` y lleva ${formatMXN(r.paid_cents)} pagados` : ''}: un gerente decide si se cancela desde el admin.`,
     );
   // Un pago registrado en la tienda después de publicar no llega solo al POS.
   if (r.paid_cents > pos.paidCents && r.paid_cents > link.late_paid_alerted && pos.status !== 'void') {
     const sent = await notifyTeam(
       env,
-      `💳 El pedido ${summary(r)} lleva ${formatMXN(r.paid_cents)} pagados en la tienda, pero el POS solo tiene ${formatMXN(pos.paidCents)}. Registra la diferencia (${formatMXN(r.paid_cents - pos.paidCents)}) en el POS para no cobrarla dos veces.`,
+      `💳 El pedido ${orderSummary(r)} lleva ${formatMXN(r.paid_cents)} pagados en la tienda, pero el POS solo tiene ${formatMXN(pos.paidCents)}. Registra la diferencia (${formatMXN(r.paid_cents - pos.paidCents)}) en el POS para no cobrarla dos veces.`,
     );
     if (sent) await updateLink(env.DB, r.code, { late_paid_alerted: r.paid_cents });
   }
@@ -277,7 +281,7 @@ async function reflectFromPos(env: Env, r: OrderRow, link: PolotabOrderRow, sett
   if (action.status === 'completed' && updated.paid_cents < updated.total_cents)
     await notifyTeam(
       env,
-      `⚠️ Entregaron en el POS el pedido ${summary(updated)} con ${formatMXN(updated.total_cents - updated.paid_cents)} sin cobrar.`,
+      `⚠️ Entregaron en el POS el pedido ${orderSummary(updated)} con ${formatMXN(updated.total_cents - updated.paid_cents)} sin cobrar.`,
     );
 }
 

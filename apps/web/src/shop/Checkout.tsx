@@ -74,7 +74,6 @@ const FIELD_ID: Record<CheckoutField, string> = {
   method: 'sec-method',
 };
 
-/** Razones neutrales y sin repetir. La anticipación ya se explica arriba, así que no se repite aquí. */
 /**
  * Leyenda de por qué hay días u horarios apagados. Explica, no regaña: los mensajes de error del servidor
  * (slotProblemMessage) son para cuando alguien elige algo que ya no se puede.
@@ -96,6 +95,7 @@ function legend(p: SlotProblem, settings: Settings, drinks: number): string {
   }
 }
 
+/** Razones neutrales y sin repetir. La anticipación ya se explica arriba, así que no se repite aquí. */
 function reasons(problems: (SlotProblem | undefined)[], settings: Settings, drinks: number): string[] {
   const set = new Set(
     problems.filter((p): p is SlotProblem => !!p && p !== 'too_soon' && p !== 'invalid_slot'),
