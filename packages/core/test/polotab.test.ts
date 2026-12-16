@@ -436,6 +436,14 @@ describe('polotabPublishAt', () => {
     expect(at(order('2027-01-25', 30))).toBe('2027-01-24T15:00:00.000Z'); // lunes → domingo 9:00
   });
 
+  it('una entrega en la primera hora después de abrir: también el día anterior', () => {
+    expect(at(order('2027-01-20', 12, '08:00'))).toBe('2027-01-19T14:00:00.000Z'); // abre 8:00 → martes 8:00
+    expect(at(order('2027-01-20', 12, '08:30'))).toBe('2027-01-19T14:00:00.000Z');
+    expect(at(order('2027-01-20', 12, '09:00'))).toBe('2027-01-20T14:00:00.000Z'); // ya da tiempo: mismo día
+    expect(at(order('2027-01-23', 12, '09:30'))).toBe('2027-01-22T14:00:00.000Z'); // sábado abre 9:00 → viernes
+    expect(at(order('2027-01-23', 12, '10:00'))).toBe('2027-01-23T15:00:00.000Z');
+  });
+
   it('si el día anterior se cierra, el último día abierto antes', () => {
     expect(at(order('2027-01-20', 30), { ...S, closedDates: ['2027-01-19'] })).toBe(
       '2027-01-18T14:00:00.000Z',

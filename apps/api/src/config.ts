@@ -200,7 +200,7 @@ export async function configChecks(env: Env): Promise<ConfigCheck[]> {
         ? 'Apagado: los pedidos pagados no entran solos a PoloTab. Para prenderlo, POLOTAB_ORDERS = "on" en wrangler.jsonc.'
         : po.errors.length
           ? `⚠️ ${po.errors.map((e) => `${e.code}: ${e.error}`).join(' ')}`
-          : `Prendido: ${po.sent} pedido(s) por entregar ya están en PoloTab. Entran como borrador y aparecen en el POS a la hora de apertura del día en que se preparan: el de la entrega, o el día anterior si son más de 24 bebidas.`,
+          : `Prendido: ${po.sent} pedido(s) por entregar ya están en PoloTab. Entran como borrador y aparecen en el POS a la hora de apertura del día en que se preparan: el de la entrega, o el día anterior si son más de 24 bebidas o la entrega es en la primera hora después de abrir.`,
   });
 
   return checks;

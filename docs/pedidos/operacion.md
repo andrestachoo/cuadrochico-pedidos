@@ -199,7 +199,8 @@ entregas del POS y el saldo se cobre ligado al pedido.
   pago (transferencia → «transferencia»; Mercado Pago → «otro» con el número de pago).
 - A la **hora de apertura del día en que se prepara** se publica **en preparación** (antes el POS está apagado):
   - **24 bebidas o menos:** el día de la entrega (se preparan en el transcurso del día).
-  - **Más de 24:** el último día abierto antes de la entrega (se preparan un día antes).
+  - **Más de 24, o entrega en la primera hora después de abrir:** el último día abierto antes de la entrega
+    (se preparan un día antes).
   - Un gerente puede adelantarlo con **Mandar al POS ahora** en la tarjeta del pedido.
 - Desde ahí **el POS manda**: cuando el barista lo marca listo, el cliente recibe el correo de «listo»; cuando cobra
   el saldo y lo cierra, el pedido queda entregado y pagado en la tienda. No hay que tocar el admin.

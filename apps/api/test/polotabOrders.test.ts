@@ -4,14 +4,12 @@ import {
   type AdminOrder,
   type AdminOrdersResponse,
   type ApiError,
-  addDays,
   type CreateOrderResponse,
   defaultSettings,
   derivedUuid,
+  localDate,
+  polotabPublishAt,
   type StaffLoginResponse,
-  slotsFor,
-  weekdayOf,
-  zonedToUtc,
 } from '@cuadrochico/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { syncPolotabPrices } from '../src/polotab';
@@ -69,11 +67,14 @@ const posOrder = (id: string): PosOrderMock => {
 };
 const upserts = () =>
   out.polotab.orderCalls.filter((c) => c.method === 'POST' && c.path === '/orders/v1/orders');
-/** Hora de apertura (en Monterrey) de un día. */
-const openingOf = (date: string) =>
-  zonedToUtc(date, defaultSettings.hours[weekdayOf(date)]?.[0]?.[0] ?? '', TZ).getTime();
-/** 5 minutos después de abrir el día de la entrega: ya toca publicar un pedido de 24 bebidas o menos. */
-const morningOf = (created: CreateOrderResponse) => new Date(openingOf(created.order.slot.date) + 5 * 60_000);
+/** Cuándo toca publicarlo, según la regla de core (la regla misma se prueba en core/test/polotab.test.ts). */
+const publishAtOf = (created: CreateOrderResponse) =>
+  polotabPublishAt(
+    { slot: created.order.slot, drinks: created.order.quote.drinks },
+    defaultSettings,
+  ).getTime();
+/** 5 minutos después de que toca publicarlo. */
+const morningOf = (created: CreateOrderResponse) => new Date(publishAtOf(created) + 5 * 60_000);
 const posWebhook = (id: string, e = on()) =>
   call(
     '/api/webhooks/polotab',
@@ -167,10 +168,10 @@ describe('pedidos al POS de PoloTab', () => {
     expect(upserts()).toHaveLength(2);
   });
 
-  it('hasta 24 bebidas se publica en preparación a la hora de apertura del día de la entrega', async () => {
+  it('se publica en preparación cuando toca, no antes', async () => {
     const created = await confirmedOrder();
     const id = (await link(created.order.code))?.polotab_id ?? '';
-    const due = openingOf(created.order.slot.date);
+    const due = publishAtOf(created);
     await syncPolotabOrders(on(), new Date(due - 60_000));
     expect(posOrder(id).status).toBe('draft');
     await syncPolotabOrders(on(), new Date(due));
@@ -187,10 +188,8 @@ describe('pedidos al POS de PoloTab', () => {
       orderInput({ lines: [{ itemId: 'cold-brew', variantId: 'regular', qty: 30, options: {} }] }),
     );
     const id = (await link(created.order.code))?.polotab_id ?? '';
-    // El último día abierto antes de la entrega (se saltan cerrados y festivos, p. ej. el 25 de diciembre).
-    let prep = addDays(created.order.slot.date, -1);
-    while (!slotsFor(prep, defaultSettings).length) prep = addDays(prep, -1);
-    const due = openingOf(prep);
+    const due = publishAtOf(created);
+    expect(localDate(new Date(due), TZ) < created.order.slot.date).toBe(true);
     await syncPolotabOrders(on(), new Date(due - 60_000));
     expect(posOrder(id).status).toBe('draft');
     await syncPolotabOrders(on(), new Date(due));
@@ -304,7 +303,7 @@ describe('pedidos al POS de PoloTab', () => {
     expect(listed?.pos).toEqual({
       stage: 'draft',
       error: '',
-      publishAt: new Date(openingOf(date)).toISOString(),
+      publishAt: new Date(publishAtOf(created)).toISOString(),
     });
     // Sin pagar no está en el POS.
     const unpaid = await createOrder();

@@ -9,8 +9,9 @@ hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las t
 **Para el equipo**
 
 - Los pedidos aparecen en el POS a la **hora de apertura** del día en que se preparan, no a las 7:00 (el POS
-  está apagado a esa hora). Con 24 bebidas o menos es el día de la entrega; con más de 24, el último día abierto
-  antes de la entrega. Se saltan los días cerrados y los festivos.
+  está apagado a esa hora). Con 24 bebidas o menos es el día de la entrega; con más de 24, o si la entrega es en
+  la primera hora después de abrir, el último día abierto antes de la entrega. Se saltan los días cerrados
+  y los festivos.
 - La nota del pedido en el POS dice el día y la hora de entrega (o de recoger) y que todo va **sin hielo**.
 
 **Para clientes**

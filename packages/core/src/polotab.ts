@@ -547,6 +547,8 @@ export function buildPolotabOrder(
 
 /** Hasta estas bebidas la barra prepara el pedido el mismo día de la entrega; más, el día anterior. */
 export const POLOTAB_SAME_DAY_MAX_DRINKS = 24;
+/** Para prepararse el mismo día, la entrega tiene que ser al menos estas horas después de abrir; si no, va el día anterior. */
+export const POLOTAB_SAME_DAY_MIN_PREP_HOURS = 1;
 
 export interface PolotabPublishOrder {
   slot: { date: string; time: string };
@@ -562,19 +564,26 @@ function openingTime(date: string, settings: Settings): string | null {
 
 /**
  * Cuándo aparece el pedido en el POS: a la hora de apertura del día en que la barra lo prepara (antes el POS
- * está apagado). Hasta 24 bebidas se preparan el día de la entrega; más, el último día abierto antes de la
- * entrega. Así un pedido para dentro de una semana no estorba en la cola desde que se paga.
+ * está apagado). Hasta 24 bebidas se preparan el día de la entrega; más, o si la entrega es en la primera
+ * hora después de abrir, el último día abierto antes de la entrega. Así un pedido para dentro de una semana
+ * no estorba en la cola desde que se paga.
  */
 export function polotabPublishAt(order: PolotabPublishOrder, settings: Settings): Date {
   const { date, time } = order.slot;
-  if (order.drinks > POLOTAB_SAME_DAY_MAX_DRINKS)
+  const open = openingTime(date, settings);
+  const early =
+    open !== null &&
+    zonedToUtc(date, time, settings.timezone).getTime() -
+      zonedToUtc(date, open, settings.timezone).getTime() <
+      POLOTAB_SAME_DAY_MIN_PREP_HOURS * 3600_000;
+  if (order.drinks > POLOTAB_SAME_DAY_MAX_DRINKS || early)
     for (let back = 1; back <= 7; back++) {
       const prep = addDays(date, -back);
       const open = openingTime(prep, settings);
       if (open) return zonedToUtc(prep, open, settings.timezone);
     }
   // Mismo día: a la apertura, o a la hora de entrega si el horario de ese día ya no existe.
-  return zonedToUtc(date, openingTime(date, settings) ?? time, settings.timezone);
+  return zonedToUtc(date, open ?? time, settings.timezone);
 }
 
 /** Ya toca publicar (ver `polotabPublishAt`). */
