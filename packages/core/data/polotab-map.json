@@ -2,7 +2,7 @@
   "_comment": "Equivalencias entre menu.json y el catálogo de PoloTab (canal POS). Solo IDs fijos: el precio vigente se lee de PoloTab. Una opción que no está aquí conserva el precio de menu.json.",
   "restaurantId": "1992f93b-5c72-4546-9150-a0b9a4f5ff25",
   "channelId": "70a9fa23-4e7a-11ee-86b0-4201ac1a5012",
-  "orderNote": "Pedido de mayoreo: todas las bebidas van frías y las que llevan café se preparan con cold brew, sin espresso.",
+  "orderNote": "Pedido de mayoreo: todas las bebidas van frías y sin hielo; las que llevan café se preparan con cold brew, sin espresso.",
   "items": {
     "cold-brew": {
       "name": "Cold Brew",
