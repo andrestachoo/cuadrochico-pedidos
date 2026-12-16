@@ -114,6 +114,14 @@ export function describeEntry(tipo: string, d: Record<string, unknown>): InboxAc
       const area = str(d.a);
       if (!area) return null;
       const n = Array.isArray(d.it) ? d.it.length : finite(d.n) ? d.n : 0;
+      // Las preparaciones se anotan sueltas (k = 'prep'), aparte del conteo semanal de inventario.
+      if (d.k === 'prep')
+        return {
+          kind: 'inventory',
+          item: `preparaciones de ${area}`,
+          action: 'count',
+          detail: n === 1 ? '1 preparación' : `${n} preparaciones`,
+        };
       return {
         kind: 'inventory',
         item: area,
