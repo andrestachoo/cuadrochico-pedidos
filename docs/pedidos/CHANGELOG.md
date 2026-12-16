@@ -4,6 +4,17 @@ Versiones con [semver](https://semver.org/lang/es/): **mayor** si cambia algo qu
 hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las tres partes del monorepo
 (`packages/core`, `apps/api`, `apps/web`) llevan la misma versión.
 
+## 1.3.2 · pulido
+
+**Para clientes**
+
+- Si ya tienes varios pedidos sin pagar, la tienda ahora te dice exactamente eso en vez de un error genérico.
+
+**Para el equipo**
+
+- Toda llamada a otro servicio (Mercado Pago, PoloTab, correo, Telegram, calendario) se corta a los 10 segundos
+  en lugar de quedarse colgada. Limpieza interna del código sin cambios visibles.
+
 ## 1.3.1 · pedidos al POS prendidos
 
 **Para el equipo**
