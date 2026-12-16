@@ -171,6 +171,23 @@ Cada correo queda en el historial del pedido en el admin («email_sent»), así 
 se cancela. Los pasos están en `apps/api/README.md`, sección **Google Calendar**. Al final, cada persona
 debe poner sus notificaciones del calendario del equipo en 72 h y 48 h.
 
+### 6. Precios desde PoloTab
+
+**Qué hace:** la tienda cobra el precio que tiene cada bebida, leche y jarabe en el menú del POS de PoloTab.
+Qué bebidas se venden en mayoreo, sus fotos y textos siguen en `menu.json`; el descuento por volumen, en
+`settings.json`. Las equivalencias entre los dos están en `packages/core/data/polotab-map.json`.
+
+1. En el Backoffice de PoloTab (_Ajustes → API_), crea una **llave de cuenta** y marca la sucursal.
+2. En Cloudflare, agrega el secreto `POLOTAB_API_KEY` con esa llave. Opcional: `POLOTAB_RESTAURANT_ID`
+   (si falta, se usa la sucursal del mapa).
+3. **Webhook (opcional, para que el cambio se vea al momento):** URL
+   `https://cuadrochico-pedidos.cuadrochico-api.workers.dev/api/webhooks/polotab`, con los eventos de
+   `prices`, `items` y `unavailable_entities`.
+4. Espera 15 minutos y revisa **Precios de PoloTab** en _Estado de la configuración_.
+
+**Si agregas una opción nueva en PoloTab** (p. ej. un jarabe), la tienda solo la cobra con el precio de PoloTab
+cuando su id está en `polotab-map.json`; mientras tanto usa el de `menu.json`.
+
 ---
 
 ## Día a día

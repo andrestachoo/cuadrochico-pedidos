@@ -1,0 +1,157 @@
+{
+  "_comment": "Equivalencias entre menu.json y el catálogo de PoloTab (canal POS). Solo IDs fijos: el precio vigente se lee de PoloTab. Una opción que no está aquí conserva el precio de menu.json.",
+  "restaurantId": "1992f93b-5c72-4546-9150-a0b9a4f5ff25",
+  "channelId": "70a9fa23-4e7a-11ee-86b0-4201ac1a5012",
+  "orderNote": "Pedido de mayoreo: todas las bebidas van frías y las que llevan café se preparan con cold brew, sin espresso.",
+  "items": {
+    "cold-brew": {
+      "name": "Cold Brew",
+      "itemId": "54d13be3-1da4-4a5b-92c4-ff856dc30524",
+      "menuId": "e237eb0a-6130-466c-bc87-ae773f345916",
+      "taxId": "55310a1d-6549-4100-b476-fb2ad75e8900",
+      "lineNote": "",
+      "requiredDefaults": []
+    },
+    "cold-brew-latte": {
+      "name": "Cold Brew Latte",
+      "itemId": "bb897560-9212-4c0e-a1a9-da00ffde3197",
+      "menuId": "e237eb0a-6130-466c-bc87-ae773f345916",
+      "taxId": "55310a1d-6549-4100-b476-fb2ad75e8900",
+      "lineNote": "",
+      "requiredDefaults": []
+    },
+    "cold-brew-tonic": {
+      "name": "Cold Brew Tonic",
+      "itemId": "c1d1369e-a038-4689-9a80-1300c0babbc0",
+      "menuId": "e237eb0a-6130-466c-bc87-ae773f345916",
+      "taxId": "55310a1d-6549-4100-b476-fb2ad75e8900",
+      "lineNote": "",
+      "requiredDefaults": []
+    },
+    "cinnamon-banana-latte": {
+      "name": "Cinnamon Banana Latte",
+      "itemId": "ef0a7c70-4581-42ad-82ff-7fb7e9e0669f",
+      "menuId": "e237eb0a-6130-466c-bc87-ae773f345916",
+      "taxId": "55310a1d-6549-4100-b476-fb2ad75e8900",
+      "lineNote": "Con cold brew en lugar de espresso.",
+      "requiredDefaults": [
+        {
+          "group": "F/C",
+          "modifierGroupId": "8c616b50-ee60-4efc-80f1-3746398bd950",
+          "itemId": "4281fa07-d735-4505-96d6-3a3255cda416",
+          "option": "Frio"
+        },
+        {
+          "group": "Grano",
+          "modifierGroupId": "d942c252-9064-41dc-abed-242463fd5a9d",
+          "itemId": "c6951ce1-3864-42c3-ae11-eadbd1619518",
+          "option": "Tolva"
+        }
+      ]
+    },
+    "cold-brew-jamaica": {
+      "name": "Cold Brew Jamaica",
+      "itemId": "adf4d547-d60d-49ec-b6db-f38073bd214b",
+      "menuId": "e237eb0a-6130-466c-bc87-ae773f345916",
+      "taxId": "55310a1d-6549-4100-b476-fb2ad75e8900",
+      "lineNote": "",
+      "requiredDefaults": []
+    },
+    "cold-brew-lemonade": {
+      "name": "Cold Brew Lemonade",
+      "itemId": "d0ca2f99-8230-42ae-8f43-98eff78e37de",
+      "menuId": "e237eb0a-6130-466c-bc87-ae773f345916",
+      "taxId": "55310a1d-6549-4100-b476-fb2ad75e8900",
+      "lineNote": "",
+      "requiredDefaults": []
+    },
+    "matcha-latte": {
+      "name": "Matcha Latte",
+      "itemId": "fa573e8e-1a02-449e-bb89-8ad4a3410458",
+      "menuId": "15135ce8-070f-4058-b7e7-9eecd341ef6f",
+      "taxId": "55310a1d-6549-4100-b476-fb2ad75e8900",
+      "lineNote": "",
+      "requiredDefaults": [
+        {
+          "group": "F/C",
+          "modifierGroupId": "8c616b50-ee60-4efc-80f1-3746398bd950",
+          "itemId": "4281fa07-d735-4505-96d6-3a3255cda416",
+          "option": "Frio"
+        }
+      ]
+    },
+    "chai-latte": {
+      "name": "Chai Latte",
+      "itemId": "0fbcafa3-963c-4d50-a6eb-9ee61c71dd7d",
+      "menuId": "15135ce8-070f-4058-b7e7-9eecd341ef6f",
+      "taxId": "55310a1d-6549-4100-b476-fb2ad75e8900",
+      "lineNote": "",
+      "requiredDefaults": [
+        {
+          "group": "F/C",
+          "modifierGroupId": "8c616b50-ee60-4efc-80f1-3746398bd950",
+          "itemId": "4281fa07-d735-4505-96d6-3a3255cda416",
+          "option": "Frio"
+        }
+      ]
+    }
+  },
+  "modifierGroups": {
+    "leche": {
+      "name": "Tipo de leche",
+      "modifierGroupId": "9db2ebfe-6b7a-4962-9c0e-f538ad33105f",
+      "options": {
+        "entera": {
+          "name": "Entera",
+          "itemId": "fd3a36e3-dac5-48f9-a4c8-dd17eaacc7de"
+        },
+        "deslactosada": {
+          "name": "Deslactosada",
+          "itemId": "706f21c4-6e01-4e1b-bb15-f54deac2ed4e"
+        },
+        "almendra": {
+          "name": "Almendra",
+          "itemId": "d1b34919-11f0-44a2-bd5f-15d1eee4c180"
+        },
+        "avena": {
+          "name": "Avena",
+          "itemId": "624f3c4b-9972-4232-b605-3a96ab442f60"
+        }
+      }
+    },
+    "jarabe": {
+      "name": "Jarabes",
+      "modifierGroupId": "1396d110-a9c0-4304-8900-5c82013f204d",
+      "options": {
+        "moka": {
+          "name": "Mocha",
+          "itemId": "84358981-a47f-47ab-a968-37ccde6eb33c"
+        },
+        "vainilla": {
+          "name": "Vainilla",
+          "itemId": "abaac2de-4940-43da-9bd5-85fc8513742a"
+        },
+        "canela": {
+          "name": "Canela",
+          "itemId": "9e361b3d-e59a-4054-9ebe-50a85c6fe200"
+        },
+        "platano": {
+          "name": "Banana",
+          "itemId": "6d3958bf-0563-49a4-ad54-9ccc4b3f7dad"
+        },
+        "caramelo": {
+          "name": "Caramelo",
+          "itemId": "c5be60c8-f1ea-453f-9cfa-792077e8933b"
+        },
+        "miel-de-abeja": {
+          "name": "Miel de abeja",
+          "itemId": "0900ce2c-f5d1-4eba-a77f-76c66af0c74b"
+        },
+        "miel-de-agave": {
+          "name": "Miel de agave",
+          "itemId": "68c70577-1240-44f4-be24-00b050b36e47"
+        }
+      }
+    }
+  }
+}

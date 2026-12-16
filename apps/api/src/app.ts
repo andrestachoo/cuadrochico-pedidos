@@ -12,7 +12,6 @@ import {
   chargeFor,
   checkSlot,
   dayAvailability,
-  defaultMenu,
   deliveryInstant,
   localDate,
   NO_BOOKINGS,
@@ -58,6 +57,7 @@ import { sendMail } from './mail';
 import { createPreference, feeCents, getPayment, toCents, verifySignature } from './mercadopago';
 import { orderAccessToken, orderUrl } from './orderLink';
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
+import { menuFor, syncPolotabPrices } from './polotab';
 import { newOrderCode, safeEqual, sha256Hex } from './security';
 import { actorFor, login, publicStaff } from './staff';
 import { TEAM_APP_ORIGIN, team } from './team';
@@ -140,8 +140,11 @@ app.onError((err, c) => {
 
 // ---------- Público
 
-app.get('/api/catalog', (c) => {
-  const body: CatalogResponse = { menu: defaultMenu, settings: toPublicSettings(settingsFor(c.env)) };
+app.get('/api/catalog', async (c) => {
+  const body: CatalogResponse = {
+    menu: await menuFor(c.env),
+    settings: toPublicSettings(settingsFor(c.env)),
+  };
   return c.json(body);
 });
 
@@ -207,8 +210,10 @@ app.post('/api/orders', async (c) => {
     return fail(c, 429, { error: 'too_many_pending', message: tooManyPendingMessage(settings.contact) });
 
   // El precio lo define el servidor: se recalcula con core, ignorando lo que mande el cliente.
+  // El menú lleva los precios de PoloTab (los mismos que vio la tienda en /api/catalog).
+  const menu = await menuFor(env);
   const q = quote(input.lines, {
-    menu: defaultMenu,
+    menu,
     settings,
     fulfillment: input.fulfillment.type,
     date: input.slot.date,
@@ -216,7 +221,7 @@ app.post('/api/orders', async (c) => {
   if (!q.ok)
     return fail(c, 422, {
       error: 'quote',
-      messages: [...new Set(q.errors.map((e) => quoteErrorMessage(e, defaultMenu)))],
+      messages: [...new Set(q.errors.map((e) => quoteErrorMessage(e, menu)))],
     });
   const qv = q.value;
 
@@ -413,6 +418,22 @@ app.post('/api/orders/:code/cancel', async (c) => {
 });
 
 // ---------- Mercado Pago
+
+/**
+ * Webhook de PoloTab. Del aviso solo se usa el tipo: un cambio de precio o de menú dispara una lectura nueva
+ * del canal POS (máximo una cada 30 s), así que un aviso falso no puede meter un precio. La documentación de
+ * PoloTab no dice cómo firma con el «secreto del webhook»; se registran los nombres de los encabezados (no sus
+ * valores) para verificarlo con la primera entrega real. Los avisos de pedidos se ignoran por ahora.
+ */
+const POLOTAB_CATALOG_EVENT = /^(prices|items|menus|menu_groups|modifier_groups|size_groups|sizes)\./;
+app.post('/api/webhooks/polotab', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { type?: unknown } | null;
+  const type = typeof body?.type === 'string' ? body.type : '';
+  console.log('polotab webhook', type, [...c.req.raw.headers.keys()].join(','));
+  if (POLOTAB_CATALOG_EVENT.test(type))
+    background(c, syncPolotabPrices(c.env, new Date(), { minIntervalMs: 30_000 }));
+  return c.json({ ok: true });
+});
 
 app.post('/api/webhooks/mercadopago', async (c) => {
   const env = c.env;

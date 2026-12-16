@@ -37,6 +37,10 @@ export interface Env {
   /** Dirección pública del sitio (wrangler.jsonc). Para las ligas y el logo de los correos que manda el cron. */
   PUBLIC_URL?: string;
   GOOGLE_CALENDAR_ID?: string;
+  /** Llave de API de PoloTab (de cuenta). Con ella, los precios de mayoreo se leen del POS. Ver src/polotab.ts. */
+  POLOTAB_API_KEY?: string;
+  /** Opcional: sucursal de PoloTab. Si falta, la de packages/core/data/polotab-map.json. */
+  POLOTAB_RESTAURANT_ID?: string;
 }
 
 export type AppEnv = { Bindings: Env; Variables: { actor: Actor } };
