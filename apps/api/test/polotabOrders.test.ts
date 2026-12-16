@@ -4,10 +4,13 @@ import {
   type AdminOrder,
   type AdminOrdersResponse,
   type ApiError,
+  addDays,
   type CreateOrderResponse,
   defaultSettings,
   derivedUuid,
   type StaffLoginResponse,
+  slotsFor,
+  weekdayOf,
   zonedToUtc,
 } from '@cuadrochico/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -47,8 +50,8 @@ const patch = (code: string, json: unknown, e = on()) =>
   admin(`/api/admin/orders/${code}`, { method: 'PATCH', json }, e);
 
 /** Pedido por transferencia con el anticipo confirmado desde el admin. */
-async function confirmedOrder(e = on()) {
-  const created = await createOrder(e);
+async function confirmedOrder(e = on(), input = orderInput()) {
+  const created = await createOrder(e, input);
   await patch(created.order.code, { status: 'confirmed', paidCents: created.payment.amountCents }, e);
   return created;
 }
@@ -66,9 +69,11 @@ const posOrder = (id: string): PosOrderMock => {
 };
 const upserts = () =>
   out.polotab.orderCalls.filter((c) => c.method === 'POST' && c.path === '/orders/v1/orders');
-/** 7:05 del día de la entrega, en Monterrey. */
-const morningOf = (created: CreateOrderResponse) =>
-  new Date(zonedToUtc(created.order.slot.date, '07:05', TZ));
+/** Hora de apertura (en Monterrey) de un día. */
+const openingOf = (date: string) =>
+  zonedToUtc(date, defaultSettings.hours[weekdayOf(date)]?.[0]?.[0] ?? '', TZ).getTime();
+/** 5 minutos después de abrir el día de la entrega: ya toca publicar un pedido de 24 bebidas o menos. */
+const morningOf = (created: CreateOrderResponse) => new Date(openingOf(created.order.slot.date) + 5 * 60_000);
 const posWebhook = (id: string, e = on()) =>
   call(
     '/api/webhooks/polotab',
@@ -162,15 +167,10 @@ describe('pedidos al POS de PoloTab', () => {
     expect(upserts()).toHaveLength(2);
   });
 
-  it('la mañana de la entrega se publica en preparación', async () => {
+  it('hasta 24 bebidas se publica en preparación a la hora de apertura del día de la entrega', async () => {
     const created = await confirmedOrder();
     const id = (await link(created.order.code))?.polotab_id ?? '';
-    // 7:00 del día, o 3 h antes si la entrega es más temprano.
-    const { date, time } = created.order.slot;
-    const due = Math.min(
-      zonedToUtc(date, '07:00', TZ).getTime(),
-      zonedToUtc(date, time, TZ).getTime() - 3 * 3600_000,
-    );
+    const due = openingOf(created.order.slot.date);
     await syncPolotabOrders(on(), new Date(due - 60_000));
     expect(posOrder(id).status).toBe('draft');
     await syncPolotabOrders(on(), new Date(due));
@@ -179,6 +179,22 @@ describe('pedidos al POS de PoloTab', () => {
     });
     expect(posOrder(id).status).toBe('in_progress');
     expect((await link(created.order.code))?.published_at).toBeTruthy();
+  });
+
+  it('más de 24 bebidas se publica a la apertura del día anterior, cuando se preparan', async () => {
+    const created = await confirmedOrder(
+      on(),
+      orderInput({ lines: [{ itemId: 'cold-brew', variantId: 'regular', qty: 30, options: {} }] }),
+    );
+    const id = (await link(created.order.code))?.polotab_id ?? '';
+    // El último día abierto antes de la entrega (se saltan cerrados y festivos, p. ej. el 25 de diciembre).
+    let prep = addDays(created.order.slot.date, -1);
+    while (!slotsFor(prep, defaultSettings).length) prep = addDays(prep, -1);
+    const due = openingOf(prep);
+    await syncPolotabOrders(on(), new Date(due - 60_000));
+    expect(posOrder(id).status).toBe('draft');
+    await syncPolotabOrders(on(), new Date(due));
+    expect(posOrder(id).status).toBe('in_progress');
   });
 
   it('lo que hace el barista en el POS se refleja: listo, cobro del saldo y entregado', async () => {
@@ -288,7 +304,7 @@ describe('pedidos al POS de PoloTab', () => {
     expect(listed?.pos).toEqual({
       stage: 'draft',
       error: '',
-      publishAt: zonedToUtc(date, '07:00', TZ).toISOString(),
+      publishAt: new Date(openingOf(date)).toISOString(),
     });
     // Sin pagar no está en el POS.
     const unpaid = await createOrder();

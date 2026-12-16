@@ -29,7 +29,8 @@ const STATUS_TEXT: Partial<Record<OrderStatus, string>> = {
   ready: 'listo',
 };
 
-function dayLabel(date: string): string {
+/** "sábado, 19 de diciembre" de una fecha local YYYY-MM-DD. */
+export function dayLabel(date: string): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Intl.DateTimeFormat('es-MX', {
     timeZone: 'UTC',

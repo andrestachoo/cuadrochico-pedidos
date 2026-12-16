@@ -195,9 +195,12 @@ entregas del POS y el saldo se cobre ligado al pedido.
 
 - Al confirmarse el pago (Mercado Pago o transferencia confirmada en el admin) se crea como **borrador**: todavía
   no aparece en la cola de la barra. Lleva los productos de mostrador, «Frio» y «Tolva» donde el POS los pide,
-  la nota de cold brew, un **descuento fijo** para que el total sea exactamente el de la tienda y el anticipo como
+  en la nota el día y la hora de entrega y que todo va frío, **sin hielo** y con cold brew, un **descuento fijo** para que el total sea exactamente el de la tienda y el anticipo como
   pago (transferencia → «transferencia»; Mercado Pago → «otro» con el número de pago).
-- A las **7:00 del día de la entrega** (o 3 h antes si la entrega es más temprano) se publica **en preparación**.
+- A la **hora de apertura del día en que se prepara** se publica **en preparación** (antes el POS está apagado):
+  - **24 bebidas o menos:** el día de la entrega (se preparan en el transcurso del día).
+  - **Más de 24:** el último día abierto antes de la entrega (se preparan un día antes).
+  - Un gerente puede adelantarlo con **Mandar al POS ahora** en la tarjeta del pedido.
 - Desde ahí **el POS manda**: cuando el barista lo marca listo, el cliente recibe el correo de «listo»; cuando cobra
   el saldo y lo cierra, el pedido queda entregado y pagado en la tienda. No hay que tocar el admin.
 - Si se cancela en la tienda, el borrador se borra; si ya estaba publicado, se anula en el POS.

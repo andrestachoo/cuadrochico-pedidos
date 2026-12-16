@@ -3,7 +3,8 @@
  *
  * - Al confirmarse el pago, el pedido entra a PoloTab como BORRADOR (no lo ve la barra todavía), con el anticipo
  *   como pago. Si el pago cambia antes de publicar, se reenvía con los mismos ids.
- * - La mañana de la entrega se publica «en preparación» y aparece en la vista de entregas del POS. Un gerente
+ * - A la apertura del día en que se prepara (el de la entrega; el anterior si son más de 24 bebidas) se publica
+ *   «en preparación» y aparece en la vista de entregas del POS. Un gerente
  *   puede publicarlo antes desde el admin.
  * - Después, el POS manda: la tienda solo refleja «listo», «entregado» y lo cobrado en caja (webhook y cron).
  * - Si se cancela en la tienda: el borrador se borra; uno publicado se anula.
@@ -32,6 +33,8 @@ import { type Env, settingsFor } from './env';
 import { getOrder, logEvent, type OrderRow, orderSummary } from './orders';
 import { PolotabError, polotabEnabled, polotabRequest, storedPolotabPrices } from './polotab';
 import { notifyTeam } from './telegram';
+
+const publishOrder = (r: OrderRow) => ({ slot: { date: r.slot_date, time: r.slot_time }, drinks: r.drinks });
 
 /** Interruptor: con la llave de PoloTab y `POLOTAB_ORDERS = "on"` en wrangler.jsonc. */
 export function polotabOrdersEnabled(env: Env): boolean {
@@ -89,7 +92,7 @@ async function recordError(env: Env, r: OrderRow, link: PolotabOrderRow, error: 
 
 /**
  * Pone al día un pedido en PoloTab. Lo llaman el cron (todos los pendientes), los cambios de estado o pago de la
- * tienda, el webhook de PoloTab y el botón del admin (`publishNow`: publica sin esperar a la mañana de la
+ * tienda, el webhook de PoloTab y el botón del admin (`publishNow`: publica sin esperar al día en que se prepara la
  * entrega). Es idempotente: llamarlo de más no duplica nada.
  */
 export async function syncPolotabOrder(
@@ -127,7 +130,7 @@ export async function syncPolotabOrder(
   }
 }
 
-/** Manda (o reenvía) el borrador y, si ya es la mañana de la entrega, lo publica. */
+/** Manda (o reenvía) el borrador y, si ya es la apertura del día en que se prepara, lo publica. */
 async function sendDraft(
   env: Env,
   r: OrderRow,
@@ -195,8 +198,7 @@ async function sendDraft(
       link.sent_at ? `borrador actualizado (pagado ${r.paid_cents} centavos)` : `borrador ${link.polotab_id}`,
     );
   }
-  if (!publishNow && !polotabPublishDue({ date: r.slot_date, time: r.slot_time }, now, settings.timezone))
-    return;
+  if (!publishNow && !polotabPublishDue(publishOrder(r), now, settings)) return;
   await polotabRequest(
     env,
     `orders/v1/orders/${link.polotab_id}/publish`,
@@ -338,7 +340,7 @@ export function posState(
   env: Env,
   link: PolotabOrderRow | null | undefined,
   r: OrderRow,
-  timeZone: string,
+  settings: Settings,
 ): AdminPosState | null {
   if (!polotabOrdersEnabled(env)) return null;
   if (!link && !ACTIVE.includes(r.status)) return null;
@@ -356,7 +358,7 @@ export function posState(
     error: link?.error ?? '',
     publishAt:
       stage === 'draft' || stage === 'waiting'
-        ? polotabPublishAt({ date: r.slot_date, time: r.slot_time }, timeZone).toISOString()
+        ? polotabPublishAt(publishOrder(r), settings).toISOString()
         : null,
   };
 }

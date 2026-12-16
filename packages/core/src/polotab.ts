@@ -8,8 +8,9 @@
  */
 import { z } from 'zod';
 import { formatMXN, type Quote } from './pricing';
-import { zonedToUtc } from './schedule';
-import type { Menu, PaymentMethod } from './schema';
+import { addDays, slotsFor, weekdayOf, zonedToUtc } from './schedule';
+import type { Menu, PaymentMethod, Settings } from './schema';
+import { dayLabel } from './summary';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'UUID');
 
@@ -482,12 +483,14 @@ export function buildPolotabOrder(
     };
 
   const pct = input.quote.discountPercent;
+  const when = `${dayLabel(input.slot.date)} a las ${input.slot.time}`;
   const notes = [
     `Mayoreo ${input.code} · ${input.quote.drinks} bebidas · Tel. ${input.customerPhone}`,
-    map.orderNote,
+    input.fulfillment === 'delivery' ? `Entrega a domicilio: ${when}` : `Recoge en barra: ${when}`,
     input.fulfillment === 'delivery'
-      ? `Entrega a domicilio: ${input.deliveryAddress}${input.deliveryReferences ? ` (${input.deliveryReferences})` : ''}`
+      ? `Dirección: ${input.deliveryAddress}${input.deliveryReferences ? ` (${input.deliveryReferences})` : ''}`
       : '',
+    map.orderNote,
     input.notes ? `Nota del cliente: ${input.notes}` : '',
   ]
     .filter(Boolean)
@@ -542,29 +545,41 @@ export function buildPolotabOrder(
   return { ok: true, body, posSubtotalCents, discountCents };
 }
 
-/** Hora local a la que se publica el pedido en el POS el día de la entrega. */
-export const POLOTAB_PUBLISH_TIME = '07:00';
-/** Si la entrega es temprano, se publica al menos estas horas antes. */
-export const POLOTAB_PUBLISH_HOURS_BEFORE = 3;
+/** Hasta estas bebidas la barra prepara el pedido el mismo día de la entrega; más, el día anterior. */
+export const POLOTAB_SAME_DAY_MAX_DRINKS = 24;
+
+export interface PolotabPublishOrder {
+  slot: { date: string; time: string };
+  drinks: number;
+}
+
+/** Hora de apertura de un día (la primera ventana del horario); null si ese día no se abre. */
+function openingTime(date: string, settings: Settings): string | null {
+  if (!slotsFor(date, settings).length) return null;
+  const starts = (settings.hours[weekdayOf(date)] ?? []).map(([open]) => open).sort();
+  return starts[0] ?? null;
+}
 
 /**
- * El borrador se publica (aparece en la vista de entregas del POS) la mañana de la entrega, no el día que se
- * pagó: un pedido para dentro de una semana no debe estorbar en la cola desde hoy.
+ * Cuándo aparece el pedido en el POS: a la hora de apertura del día en que la barra lo prepara (antes el POS
+ * está apagado). Hasta 24 bebidas se preparan el día de la entrega; más, el último día abierto antes de la
+ * entrega. Así un pedido para dentro de una semana no estorba en la cola desde que se paga.
  */
-export function polotabPublishAt(slot: { date: string; time: string }, timeZone: string): Date {
-  const morning = zonedToUtc(slot.date, POLOTAB_PUBLISH_TIME, timeZone).getTime();
-  const before =
-    zonedToUtc(slot.date, slot.time, timeZone).getTime() - POLOTAB_PUBLISH_HOURS_BEFORE * 3600_000;
-  return new Date(Math.min(morning, before));
+export function polotabPublishAt(order: PolotabPublishOrder, settings: Settings): Date {
+  const { date, time } = order.slot;
+  if (order.drinks > POLOTAB_SAME_DAY_MAX_DRINKS)
+    for (let back = 1; back <= 7; back++) {
+      const prep = addDays(date, -back);
+      const open = openingTime(prep, settings);
+      if (open) return zonedToUtc(prep, open, settings.timezone);
+    }
+  // Mismo día: a la apertura, o a la hora de entrega si el horario de ese día ya no existe.
+  return zonedToUtc(date, openingTime(date, settings) ?? time, settings.timezone);
 }
 
 /** Ya toca publicar (ver `polotabPublishAt`). */
-export function polotabPublishDue(
-  slot: { date: string; time: string },
-  now: Date,
-  timeZone: string,
-): boolean {
-  return now.getTime() >= polotabPublishAt(slot, timeZone).getTime();
+export function polotabPublishDue(order: PolotabPublishOrder, now: Date, settings: Settings): boolean {
+  return now.getTime() >= polotabPublishAt(order, settings).getTime();
 }
 
 const PosOrderSchema = z.object({

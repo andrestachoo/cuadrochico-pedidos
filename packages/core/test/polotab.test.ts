@@ -102,6 +102,7 @@ describe('mapa de PoloTab', () => {
   it('los lattes con café llevan la nota de cold brew y el pedido la nota general', () => {
     expect(map.items['cinnamon-banana-latte']?.lineNote).toMatch(/cold brew/i);
     expect(map.orderNote).toMatch(/cold brew/i);
+    expect(map.orderNote).toMatch(/sin hielo/i);
   });
 
   it('las elecciones obligatorias del POS van siempre en frío y con el grano de la tolva', () => {
@@ -316,6 +317,7 @@ describe('buildPolotabOrder', () => {
       finishedAt: null,
     });
     expect(body.notes).toContain('Mayoreo CC-ABC123 · 12 bebidas · Tel. 8112345678');
+    expect(body.notes).toContain('Recoge en barra: miércoles, 20 de enero a las 09:00');
     expect(body.notes).toContain(map.orderNote);
     expect(body.notes).toContain('Nota del cliente: Sin popote');
   });
@@ -414,32 +416,38 @@ describe('buildPolotabOrder', () => {
       }),
     );
     expect(body.type).toBe('delivery');
-    expect(body.notes).toContain('Entrega a domicilio: Av. Siempre Viva 742 (Portón negro)');
+    expect(body.notes).toContain('Entrega a domicilio: miércoles, 20 de enero a las 09:00');
+    expect(body.notes).toContain('Dirección: Av. Siempre Viva 742 (Portón negro)');
   });
 });
 
-describe('polotabPublishDue', () => {
-  const TZ = defaultSettings.timezone;
-  const at = (iso: string) => new Date(iso);
-  it('dice a qué hora se publica (para mostrarlo en el admin)', () => {
-    expect(polotabPublishAt({ date: '2027-01-20', time: '15:00' }, TZ).toISOString()).toBe(
-      '2027-01-20T13:00:00.000Z',
-    );
-    expect(polotabPublishAt({ date: '2027-01-20', time: '08:00' }, TZ).toISOString()).toBe(
-      '2027-01-20T11:00:00.000Z',
-    );
-  });
-  it('se publica a las 7:00 del día de la entrega', () => {
-    const slot = { date: '2027-01-20', time: '15:00' };
-    expect(polotabPublishDue(slot, at('2027-01-20T12:59:00Z'), TZ)).toBe(false); // 6:59 en Monterrey
-    expect(polotabPublishDue(slot, at('2027-01-20T13:00:00Z'), TZ)).toBe(true);
-    expect(polotabPublishDue(slot, at('2027-01-19T23:00:00Z'), TZ)).toBe(false);
+describe('polotabPublishAt', () => {
+  const S = defaultSettings; // lun–vie abre 8:00, sáb–dom 9:00; Monterrey es UTC−6.
+  const order = (date: string, drinks: number, time = '15:00') => ({ slot: { date, time }, drinks });
+  const at = (o: ReturnType<typeof order>, s = S) => polotabPublishAt(o, s).toISOString();
+
+  it('hasta 24 bebidas: a la hora de apertura del día de la entrega', () => {
+    expect(at(order('2027-01-20', 12))).toBe('2027-01-20T14:00:00.000Z'); // miércoles 8:00
+    expect(at(order('2027-01-23', 24))).toBe('2027-01-23T15:00:00.000Z'); // sábado 9:00
   });
 
-  it('una entrega temprano se publica al menos 3 h antes', () => {
-    const slot = { date: '2027-01-20', time: '08:00' };
-    expect(polotabPublishDue(slot, at('2027-01-20T11:00:00Z'), TZ)).toBe(true); // 5:00
-    expect(polotabPublishDue(slot, at('2027-01-20T10:59:00Z'), TZ)).toBe(false);
+  it('más de 24 bebidas: a la apertura del día anterior, que es cuando se preparan', () => {
+    expect(at(order('2027-01-20', 25))).toBe('2027-01-19T14:00:00.000Z'); // martes 8:00
+    expect(at(order('2027-01-25', 30))).toBe('2027-01-24T15:00:00.000Z'); // lunes → domingo 9:00
+  });
+
+  it('si el día anterior se cierra, el último día abierto antes', () => {
+    expect(at(order('2027-01-20', 30), { ...S, closedDates: ['2027-01-19'] })).toBe(
+      '2027-01-18T14:00:00.000Z',
+    );
+    // Lunes 1 de febrero, Día de la Constitución: se prepara el domingo.
+    expect(at(order('2027-02-02', 30))).toBe('2027-01-31T15:00:00.000Z');
+  });
+
+  it('ya toca publicar desde ese momento', () => {
+    const o = order('2027-01-20', 12);
+    expect(polotabPublishDue(o, new Date('2027-01-20T13:59:00Z'), S)).toBe(false); // 7:59, el POS sigue apagado
+    expect(polotabPublishDue(o, new Date('2027-01-20T14:00:00Z'), S)).toBe(true);
   });
 });
 

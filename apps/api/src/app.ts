@@ -612,12 +612,7 @@ async function adminOrders(env: Env, rows: OrderRow[]): Promise<AdminOrder[]> {
   const [events, links] = await Promise.all([eventsFor(env.DB, codes), polotabLinksFor(env.DB, codes)]);
   const settings = settingsFor(env);
   return rows.map((r) =>
-    toAdminOrder(
-      r,
-      events.get(r.code) ?? [],
-      posState(env, links.get(r.code), r, settings.timezone),
-      settings,
-    ),
+    toAdminOrder(r, events.get(r.code) ?? [], posState(env, links.get(r.code), r, settings), settings),
   );
 }
 
@@ -703,7 +698,7 @@ app.patch('/api/admin/orders/:code', async (c) => {
   return c.json({ order });
 });
 
-/** Publica el borrador en el POS ya, sin esperar a la mañana de la entrega (p. ej. para probar o adelantar). */
+/** Publica el borrador en el POS ya, sin esperar al día en que se prepara (p. ej. para probar o adelantar). */
 app.post('/api/admin/orders/:code/pos', async (c) => {
   const env = c.env;
   if (c.get('actor').role !== 'manager')

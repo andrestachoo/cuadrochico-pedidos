@@ -64,7 +64,7 @@ Cliente paga (MP o transferencia revisada)
 Worker crea el pedido en PoloTab como BORRADOR (`draft`), con el anticipo como pago
         │  (no lo ve cocina todavía)
         ▼
-Cron, la mañana del día de entrega → `publish` con `status: "in_progress"`
+Cron, a la apertura del día en que se prepara (el de la entrega; el anterior si son más de 24) → `publish` con `status: "in_progress"`
         │  aparece en la vista de entregas del POS (y aviso push a las terminales)
         ▼
 Barista prepara → marca listo (`waiting_for_pickup`) → cobra saldo en caja → entregado (`completed`)
