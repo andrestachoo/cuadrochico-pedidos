@@ -4,6 +4,23 @@ Versiones con [semver](https://semver.org/lang/es/): **mayor** si cambia algo qu
 hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las tres partes del monorepo
 (`packages/core`, `apps/api`, `apps/web`) llevan la misma versión.
 
+## 1.1.0 · preparaciones aparte del inventario
+
+**Para el equipo (app del equipo, versión 45)**
+
+- El conteo de **inventario** y el de **preparaciones** van por separado. El inventario sigue siendo el conteo
+  semanal completo por área; ya no incluye preparaciones, así que contarlo completo quita el aviso de
+  «Conteo semanal pendiente» sin tener que contar también las preparaciones.
+- Las **preparaciones** se anotan sueltas, cuando alguien hace o revisa una: no hay casillas obligatorias,
+  se pueden guardar varias veces por semana y no cuentan para el aviso del conteo semanal. Cada preparación
+  muestra cuándo se contó por última vez y quién.
+- Compras usa el conteo más reciente de cada preparación, sin importar en qué área se anotó.
+- En «Equipo» y en la actividad se distinguen los conteos de preparaciones.
+- Temporada: salen las preparaciones de otoño y entran las de invierno (jarabe de mantequilla avellanada,
+  cold foam de elote, espuma de manchego y mermelada de guayaba; el concentrado de elote no se cuenta porque
+  se hace y se convierte en cold foam el mismo día) en la copia de la página.
+  La lista en vivo viene de la pestaña «Preparaciones» de la hoja del catálogo y se cambia ahí.
+
 ## 1.0.0 · lanzamiento
 
 Primera versión abierta a clientes.

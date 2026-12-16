@@ -70,6 +70,17 @@ describe('actividad', () => {
       detail: '2 cantidades · conteo parcial',
     });
     expect(
+      describeEntry('conteo', { a: 'Cafetería', k: 'prep', p: 0, it: [['p', 'Vanilla', 900, 900]] }),
+    ).toEqual({
+      kind: 'inventory',
+      item: 'preparaciones de Cafetería',
+      action: 'count',
+      detail: '1 preparación',
+    });
+    expect(describeEntry('conteo', { a: 'Cocina', k: 'prep', it: [[], [], []] })?.detail).toBe(
+      '3 preparaciones',
+    );
+    expect(
       describeEntry('agotado', { n: ['Avena', 'Matcha', 'Chai', 'Oolong', 'Sensei'], nota: 'urge' }),
     ).toEqual({
       kind: 'inventory',
