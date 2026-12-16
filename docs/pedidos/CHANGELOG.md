@@ -4,6 +4,13 @@ Versiones con [semver](https://semver.org/lang/es/): **mayor** si cambia algo qu
 hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las tres partes del monorepo
 (`packages/core`, `apps/api`, `apps/web`) llevan la misma versión.
 
+## 1.3.1 · pedidos al POS prendidos
+
+**Para el equipo**
+
+- Se prende `POLOTAB_ORDERS`: desde esta versión los pedidos pagados entran solos a PoloTab (ver 1.3.0). Los
+  pedidos pagados que ya estaban por entregar también se mandan. No los vuelvas a capturar en el POS.
+
 ## 1.3.0 · pedidos pagados al POS
 
 **Para el equipo**

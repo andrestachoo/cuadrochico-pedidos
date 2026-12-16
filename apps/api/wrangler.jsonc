@@ -27,7 +27,7 @@
     "PUBLIC_URL": "https://cuadrochico-pedidos.cuadrochico-api.workers.dev",
     "MAIL_FROM": "Cuadrochico <cuadrochicocafe@gmail.com>",
     // "on" para que los pedidos pagados entren solos al POS de PoloTab (docs/pedidos/operacion.md, paso 7).
-    "POLOTAB_ORDERS": "off",
+    "POLOTAB_ORDERS": "on",
     "TEAM_INBOX_FORM_CSV_URL": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTZvLnwScq_XwswZov0mubidTnB9Z4FFwN_etMaIYWIkUhrXfAu-RWQRxmbGdN1hSJ7-J4K3slpkjq/pub?output=csv"
   },
   // Cada 15 minutos: pedidos vencidos, recordatorios, Excel, buzón y catálogo del equipo.
