@@ -41,6 +41,11 @@ export interface Env {
   POLOTAB_API_KEY?: string;
   /** Opcional: sucursal de PoloTab. Si falta, la de packages/core/data/polotab-map.json. */
   POLOTAB_RESTAURANT_ID?: string;
+  /**
+   * "on": los pedidos pagados entran solos al POS (src/polotabOrders.ts). Cualquier otro valor lo apaga.
+   * Va en wrangler.jsonc, no es secreto.
+   */
+  POLOTAB_ORDERS?: string;
 }
 
 export type AppEnv = { Bindings: Env; Variables: { actor: Actor } };

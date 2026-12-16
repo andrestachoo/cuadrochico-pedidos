@@ -5,6 +5,7 @@ import type { Env } from './env';
 import { syncExcelPrices } from './excel';
 import { importFormEntries } from './inbox';
 import { syncPolotabPrices } from './polotab';
+import { syncPolotabOrders } from './polotabOrders';
 import { DAILY_SUMMARY_CRON, sendDailySummary } from './summary';
 
 export default {
@@ -55,14 +56,24 @@ export default {
       ),
     );
     // Si PoloTab no responde, la tienda sigue con la última lectura buena; el aviso sale a las 24 h.
+    // Después, los pedidos al POS (los borradores se arman con la lectura más reciente).
     ctx.waitUntil(
-      syncPolotabPrices(env).then(
-        () => undefined,
-        async (err) => {
-          console.error('polotab', err);
-          await alertError(env, 'lectura de precios de PoloTab', err);
-        },
-      ),
+      syncPolotabPrices(env)
+        .then(
+          () => undefined,
+          async (err) => {
+            console.error('polotab', err);
+            await alertError(env, 'lectura de precios de PoloTab', err);
+          },
+        )
+        .then(() => syncPolotabOrders(env))
+        .then(
+          () => undefined,
+          async (err) => {
+            console.error('polotab pedidos', err);
+            await alertError(env, 'pedidos al POS de PoloTab', err);
+          },
+        ),
     );
     ctx.waitUntil(
       importFormEntries(env).then(

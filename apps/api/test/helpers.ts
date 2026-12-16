@@ -158,7 +158,28 @@ export interface Outbound {
   calendarStatus: number;
   captchaOk: boolean;
   /** PoloTab: menú expandido del canal POS (`polotabMenu()`); null → 500. */
-  polotab: { menus: unknown; tokenRequests: number; menuRequests: number };
+  polotab: {
+    menus: unknown;
+    tokenRequests: number;
+    menuRequests: number;
+    /** Pedidos en el POS por id, como los guarda el simulador (con `totalAmount` calculado). */
+    orders: Map<string, PosOrderMock>;
+    /** Llamadas a /orders/v1/orders*, en orden. */
+    orderCalls: { method: string; path: string; body: unknown }[];
+    /** Código con el que fallan las llamadas de pedidos (200 = no fallan). */
+    orderStatus: number;
+  };
+}
+
+export interface PosOrderMock {
+  id: string;
+  status: string;
+  totalAmount: number;
+  finishedAt?: string | null;
+  orderItems: { priceId: string; quantity: number; orderItemModifiers: { priceId: string }[] }[];
+  discounts: { amount: number }[];
+  payments: { id?: string; status: string; totalAmount: number }[];
+  [k: string]: unknown;
 }
 
 /** Llave de PoloTab de prueba (testEnv con `POLOTAB_API_KEY: POLOTAB_KEY`). */
@@ -194,10 +215,24 @@ export function polotabMenu(over: { items?: Record<string, number>; options?: Re
       prices: [ptPriceRow(over.options?.[`${g}/${o}`] ?? (g === 'jarabe' ? 5 : 0))],
     })),
   }));
+  const extras = new Map<string, unknown>();
   const byMenu = new Map<string, unknown[]>();
   for (const [key, ref] of Object.entries(polotabMap.items)) {
+    const required = ref.requiredDefaults.map((d) => {
+      const k = `${d.modifierGroupId}/${d.itemId}`;
+      if (!extras.has(k))
+        extras.set(k, {
+          id: d.modifierGroupId,
+          modifierItems: [{ id: d.itemId, taxId: ref.taxId, prices: [ptPriceRow(0)] }],
+        });
+      return extras.get(k);
+    });
     const list = byMenu.get(ref.menuId) ?? [];
-    list.push({ id: ref.itemId, prices: [ptPriceRow(amounts[key] ?? 0)], modifierGroups: groups });
+    list.push({
+      id: ref.itemId,
+      prices: [ptPriceRow(amounts[key] ?? 0)],
+      modifierGroups: [...required, ...groups],
+    });
     byMenu.set(ref.menuId, list);
   }
   return [...byMenu].map(([id, items]) => ({ id, items, modifierGroups: [] }));
@@ -265,7 +300,28 @@ export function mockOutbound(): Outbound {
     refundStatus: 201,
     calendarStatus: 200,
     captchaOk: true,
-    polotab: { menus: polotabMenu(), tokenRequests: 0, menuRequests: 0 },
+    polotab: {
+      menus: polotabMenu(),
+      tokenRequests: 0,
+      menuRequests: 0,
+      orders: new Map(),
+      orderCalls: [],
+      orderStatus: 200,
+    },
+  };
+  /** Precio en pesos de cada priceId del menú simulado, para calcular el total como lo haría PoloTab. */
+  const amountOf = (priceId: string): number => {
+    let found = 0;
+    const walk = (o: unknown): void => {
+      if (Array.isArray(o)) o.forEach(walk);
+      else if (o && typeof o === 'object') {
+        const r = o as { id?: unknown; amount?: unknown };
+        if (r.id === priceId && typeof r.amount === 'number') found = r.amount;
+        else Object.values(o).forEach(walk);
+      }
+    };
+    walk(out.polotab.menus);
+    return found;
   };
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -369,6 +425,45 @@ export function mockOutbound(): Outbound {
       if (req.headers.get('authorization') !== 'Bearer pt-token')
         return json({ auth: false, message: 'Failed to authenticate cookie/token.' }, 500);
       return out.polotab.menus === null ? json({ message: 'down' }, 500) : json(out.polotab.menus);
+    }
+    if (url.host === 'api.polotab.com' && url.pathname.startsWith('/orders/v1/orders')) {
+      const body = text ? (JSON.parse(text) as unknown) : null;
+      out.polotab.orderCalls.push({ method: req.method, path: url.pathname, body });
+      if (req.headers.get('authorization') !== 'Bearer pt-token')
+        return json({ auth: false, message: 'Failed to authenticate cookie/token.' }, 500);
+      if (out.polotab.orderStatus !== 200) return json({ message: 'POS caído' }, out.polotab.orderStatus);
+      const [, id, action] = url.pathname.match(/^\/orders\/v1\/orders(?:\/([^/]+))?(?:\/(\w+))?$/) ?? [];
+      const existing = id ? out.polotab.orders.get(id) : undefined;
+      if (!id && req.method === 'POST') {
+        const o = body as PosOrderMock;
+        const lines = o.orderItems.reduce(
+          (s, l) =>
+            s +
+            l.quantity *
+              (amountOf(l.priceId) + l.orderItemModifiers.reduce((m, x) => m + amountOf(x.priceId), 0)),
+          0,
+        );
+        const discount = o.discounts.reduce((s, d) => s + d.amount, 0);
+        const saved = { ...o, totalAmount: Math.round((lines - discount) * 100) / 100 };
+        out.polotab.orders.set(o.id, saved);
+        return json(saved);
+      }
+      if (!existing) return json({ message: 'Order not found' }, 404);
+      if (req.method === 'GET' && !action) return json(existing);
+      if (req.method === 'DELETE' && !action) {
+        if (existing.status !== 'draft') return json({ message: 'Only drafts' }, 400);
+        out.polotab.orders.delete(existing.id);
+        return json({});
+      }
+      if (action === 'publish') {
+        existing.status = (body as { status?: string } | null)?.status ?? 'completed';
+        return json({});
+      }
+      if (action === 'void') {
+        existing.status = 'void';
+        for (const p of existing.payments) if (p.status === 'completed') p.status = 'refunded';
+        return json({});
+      }
     }
     throw new Error(`fetch no simulado: ${req.method} ${req.url}`);
   });

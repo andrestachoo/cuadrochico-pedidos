@@ -4,6 +4,22 @@ Versiones con [semver](https://semver.org/lang/es/): **mayor** si cambia algo qu
 hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las tres partes del monorepo
 (`packages/core`, `apps/api`, `apps/web`) llevan la misma versión.
 
+## 1.3.0 · pedidos pagados al POS
+
+**Para el equipo**
+
+- Con `POLOTAB_ORDERS = "on"` (viene apagado), cada pedido pagado entra solo a PoloTab: como borrador al
+  confirmarse el pago y en la vista de entregas del POS a las 7:00 del día de la entrega. Lleva «Frio», «Tolva»,
+  la nota de cold brew, el descuento de mayoreo y el anticipo ya cobrado, y el total cuadra al centavo.
+- Lo que hace el barista en el POS se refleja en la tienda: listo, saldo cobrado y entregado. Cancelar en la
+  tienda borra o anula el pedido en el POS.
+- Telegram avisa si un pedido no pudo entrar, si lo anularon en el POS o si un pago del admin falta en el POS.
+- «Estado de la configuración» muestra **Pedidos al POS**.
+
+**Para clientes**
+
+- El correo de «tu pedido está listo» sale cuando la barra lo marca listo en el POS.
+
 ## 1.2.0 · precios desde PoloTab
 
 **Para el equipo**

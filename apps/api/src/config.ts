@@ -7,6 +7,7 @@ import { calendarEnabled } from './calendar';
 import { readCatalog } from './catalog';
 import type { Env } from './env';
 import { polotabEnabled, polotabStatus } from './polotab';
+import { polotabOrdersEnabled, polotabOrdersStatus } from './polotabOrders';
 import { staffList } from './staff';
 
 const has = (v: string | undefined) => !!v?.trim();
@@ -186,6 +187,20 @@ export async function configChecks(env: Env): Promise<ConfigCheck[]> {
           : pt.error
             ? `⚠️ La última lectura falló (${when(pt.triedAt ?? pt.okAt)}): ${pt.error} Sigue la lectura buena del ${when(pt.okAt)}.`
             : `Leídos del POS ${when(pt.okAt)}.${pt.problems.length ? ` ⚠️ Sin leer (sigue el precio anterior): ${pt.problems.join(' ')}` : ''}`,
+  });
+
+  const po = polotabOrdersEnabled(env) ? await polotabOrdersStatus(env.DB) : null;
+  add({
+    key: 'polotab_orders',
+    label: 'Pedidos al POS',
+    status: !po ? 'off' : po.errors.length ? 'warn' : 'ok',
+    detail: !polotabEnabled(env)
+      ? 'Falta POLOTAB_API_KEY.'
+      : !po
+        ? 'Apagado: los pedidos pagados no entran solos a PoloTab. Para prenderlo, POLOTAB_ORDERS = "on" en wrangler.jsonc.'
+        : po.errors.length
+          ? `⚠️ ${po.errors.map((e) => `${e.code}: ${e.error}`).join(' ')}`
+          : `Prendido: ${po.sent} pedido(s) por entregar ya están en PoloTab. Entran como borrador y se publican a las 7:00 del día de la entrega.`,
   });
 
   return checks;

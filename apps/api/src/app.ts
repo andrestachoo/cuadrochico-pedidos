@@ -58,6 +58,7 @@ import { createPreference, feeCents, getPayment, toCents, verifySignature } from
 import { orderAccessToken, orderUrl } from './orderLink';
 import { type EventRow, getOrder, logEvent, type OrderRow, toAdminOrder, toPublicOrder } from './orders';
 import { menuFor, syncPolotabPrices } from './polotab';
+import { onPolotabOrderEvent, syncPolotabOrder } from './polotabOrders';
 import { newOrderCode, safeEqual, sha256Hex } from './security';
 import { actorFor, login, publicStaff } from './staff';
 import { TEAM_APP_ORIGIN, team } from './team';
@@ -413,6 +414,7 @@ app.post('/api/orders/:code/cancel', async (c) => {
       message: cancelProblemMessage('invalid_status', settings),
     });
   background(c, onStatusChanged(c.env, updated, row.status, settings, 'customer'));
+  background(c, syncPolotabOrder(c.env, updated.code));
   const body: OrderResponse = { order: toPublicOrder(updated, settings, now), payment: null };
   return c.json(body);
 });
@@ -420,18 +422,22 @@ app.post('/api/orders/:code/cancel', async (c) => {
 // ---------- Mercado Pago
 
 /**
- * Webhook de PoloTab. Del aviso solo se usa el tipo: un cambio de precio o de menú dispara una lectura nueva
- * del canal POS (máximo una cada 30 s), así que un aviso falso no puede meter un precio. La documentación de
+ * Webhook de PoloTab. Del aviso solo se usa el tipo y el id, nunca su contenido: un cambio de precio o de menú
+ * dispara una lectura nueva del canal POS (máximo una cada 30 s) y un aviso de pedido hace que se vuelva a pedir
+ * ese pedido a la API. Así un aviso falso no puede meter un precio ni cambiar un pedido. La documentación de
  * PoloTab no dice cómo firma con el «secreto del webhook»; se registran los nombres de los encabezados (no sus
- * valores) para verificarlo con la primera entrega real. Los avisos de pedidos se ignoran por ahora.
+ * valores) para verificarlo con la primera entrega real.
  */
 const POLOTAB_CATALOG_EVENT = /^(prices|items|menus|menu_groups|modifier_groups|size_groups|sizes)\./;
 app.post('/api/webhooks/polotab', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { type?: unknown } | null;
+  const body = (await c.req.json().catch(() => null)) as { type?: unknown; data?: { id?: unknown } } | null;
   const type = typeof body?.type === 'string' ? body.type : '';
   console.log('polotab webhook', type, [...c.req.raw.headers.keys()].join(','));
   if (POLOTAB_CATALOG_EVENT.test(type))
     background(c, syncPolotabPrices(c.env, new Date(), { minIntervalMs: 30_000 }));
+  const id = body?.data?.id;
+  if (type.startsWith('orders.') && typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id))
+    background(c, onPolotabOrderEvent(c.env, id));
   return c.json({ ok: true });
 });
 
@@ -489,7 +495,10 @@ app.post('/api/webhooks/mercadopago', async (c) => {
     },
     { type: 'status', detail: `${row.status} → confirmed (Mercado Pago, ${detail})` },
   );
-  if (updated) background(c, onStatusChanged(env, updated, row.status, settings, 'system'));
+  if (updated) {
+    background(c, onStatusChanged(env, updated, row.status, settings, 'system'));
+    background(c, syncPolotabOrder(env, updated.code));
+  }
   return c.json({ ok: true });
 });
 
@@ -650,6 +659,7 @@ app.patch('/api/admin/orders/:code', async (c) => {
       background(c, onStatusChanged(env, current, row.status, settings, 'admin'));
       if (current.status === row.status)
         background(c, onPaymentUpdated(env, current, row.paid_cents, settings));
+      background(c, syncPolotabOrder(env, code));
     }
   }
   if (note) await logEvent(env.DB, code, 'note', `${note} (${actor.name})`);
