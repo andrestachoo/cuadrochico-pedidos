@@ -105,7 +105,7 @@ const body64 = (s: string) => b64(s).replace(/.{76}/g, '$&\r\n');
 const clean = (s: string) => s.replace(/[\r\n]+/g, ' ');
 
 /** Mensaje MIME con versión de texto y HTML, como lo pide la API de Gmail. */
-export function buildMime(from: string | undefined, replyTo: string | undefined, mail: Mail): string {
+function buildMime(from: string | undefined, replyTo: string | undefined, mail: Mail): string {
   const boundary = `cc-${crypto.randomUUID()}`;
   const head = [
     ...(from ? [`From: ${address(clean(from))}`] : []),

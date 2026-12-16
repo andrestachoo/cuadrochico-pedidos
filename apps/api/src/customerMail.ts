@@ -23,7 +23,7 @@ export const esc = (s: string) =>
   );
 
 /** "sábado 12 de diciembre a las 10:30" a partir de la fecha y hora locales del pedido. */
-export function formatSlot(date: string, time: string): string {
+function formatSlot(date: string, time: string): string {
   const [y, m, d] = date.split('-').map(Number);
   const day = new Intl.DateTimeFormat('es-MX', {
     timeZone: 'UTC',
@@ -35,7 +35,7 @@ export function formatSlot(date: string, time: string): string {
 }
 
 /** Instante ISO en la hora del negocio: "miércoles 2 de diciembre a las 12:00". */
-export function formatInstant(iso: string, timeZone: string): string {
+function formatInstant(iso: string, timeZone: string): string {
   const d = new Date(iso);
   const day = new Intl.DateTimeFormat('es-MX', {
     timeZone,

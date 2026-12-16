@@ -18,7 +18,7 @@ import {
 const BY = 'Excel';
 
 /** Una o varias ligas (Finanzas CC, Finanzas Cocina…), separadas por espacios, comas o saltos de línea. */
-export const excelUrls = (env: Env) =>
+const excelUrls = (env: Env) =>
   (env.EXCEL_PRICES_CSV_URL ?? '')
     .split(/[\s,]+/)
     .map((u) => u.trim())

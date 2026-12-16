@@ -97,7 +97,7 @@ export interface CalendarOrder {
   notes: string;
 }
 
-export function eventBody(o: CalendarOrder, settings: Settings) {
+function eventBody(o: CalendarOrder, settings: Settings) {
   const start = zonedToUtc(o.slot.date, o.slot.time, settings.timezone);
   const end = new Date(start.getTime() + settings.slotMinutes * 60_000);
   const firstName = o.customerName.trim().split(/\s+/)[0] ?? '';

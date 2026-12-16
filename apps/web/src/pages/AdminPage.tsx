@@ -44,7 +44,7 @@ export interface AdminSession {
  * Datos de la sesión para la interfaz. El token de empleado es `s.<payload>.<firma>`: aquí solo se lee
  * el payload (nombre, rol, vencimiento); quien valida la firma es el servidor. Otro token = ADMIN_TOKEN.
  */
-export function sessionFrom(token: string, now = new Date()): AdminSession | null {
+function sessionFrom(token: string, now = new Date()): AdminSession | null {
   if (!token) return null;
   if (!token.startsWith('s.')) return { token, name: 'admin', role: 'manager' };
   try {

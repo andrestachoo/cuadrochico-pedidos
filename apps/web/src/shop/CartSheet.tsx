@@ -15,7 +15,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function lineText(menu: Menu, line: CartLine) {
+function lineText(menu: Menu, line: CartLine) {
   const item = menu.items.find((i) => i.id === line.itemId);
   const variant = item?.variants.find((v) => v.id === line.variantId);
   const name = item?.name ?? line.itemId;
