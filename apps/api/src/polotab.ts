@@ -17,10 +17,10 @@ import {
   polotabMap,
 } from '@cuadrochico/core';
 import type { Env } from './env';
+import { timeout } from './http';
 import { notifyTeam } from './telegram';
 
 const API = 'https://api.polotab.com/';
-const FETCH_TIMEOUT_MS = 10_000;
 
 export function polotabEnabled(env: Env): boolean {
   return !!env.POLOTAB_API_KEY?.trim();
@@ -45,7 +45,7 @@ async function restaurantToken(env: Env, now: number): Promise<string> {
     method: 'POST',
     headers: { authorization: `Bearer ${env.POLOTAB_API_KEY?.trim()}`, 'content-type': 'application/json' },
     body: JSON.stringify({ restaurantId: restaurantId(env) }),
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: timeout(),
   });
   const body = (await res.json().catch(() => null)) as {
     token?: string;
@@ -93,7 +93,7 @@ export async function polotabRequest(
         ...(init.json !== undefined ? { 'content-type': 'application/json' } : {}),
       },
       body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal: timeout(),
     });
     const body = (await res.json().catch(() => null)) as { auth?: boolean; message?: unknown } | null;
     if (body && typeof body === 'object' && 'auth' in body && body.auth === false) {

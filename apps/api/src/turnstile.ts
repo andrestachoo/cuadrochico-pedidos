@@ -1,3 +1,5 @@
+import { timeout } from './http';
+
 /** Verifica un token de Cloudflare Turnstile. */
 export async function verifyTurnstile(secret: string, token: string | undefined, ip: string | null) {
   if (!token) return false;
@@ -9,6 +11,7 @@ export async function verifyTurnstile(secret: string, token: string | undefined,
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST',
       body: form,
+      signal: timeout(),
     });
     const data = (await res.json()) as { success?: boolean };
     return data.success === true;

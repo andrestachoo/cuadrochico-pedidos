@@ -327,6 +327,8 @@ export function mockOutbound(): Outbound {
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    // Toda llamada a otro servicio lleva límite de tiempo (src/http.ts).
+    if (!init?.signal) throw new Error(`fetch sin timeout: ${String(input)}`);
     const req = new Request(input as RequestInfo, init as RequestInit);
     const url = new URL(req.url);
     const form = url.host === 'oauth2.googleapis.com' || url.host === 'challenges.cloudflare.com';

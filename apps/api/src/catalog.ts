@@ -14,9 +14,8 @@ import {
   teamCatalogConfig,
 } from '@cuadrochico/core';
 import type { Env } from './env';
+import { timeout } from './http';
 import { notifyTeam } from './telegram';
-
-const FETCH_TIMEOUT_MS = 10_000;
 
 interface TabRow {
   tab_key: string;
@@ -36,7 +35,7 @@ export interface CatalogSyncResult {
 
 async function fetchTab(url: string): Promise<{ text: string } | { error: string }> {
   try {
-    const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    const res = await fetch(url, { redirect: 'follow', signal: timeout() });
     if (!res.ok) return { error: `HTTP ${res.status}` };
     return { text: await res.text() };
   } catch (err) {

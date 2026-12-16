@@ -5,7 +5,9 @@
  * - Resend (https://resend.com): RESEND_API_KEY y MAIL_FROM de un dominio verificado.
  * Sin ninguna no se manda nada. Igual que Telegram: si el envío falla, se registra y el pedido sigue.
  */
+
 import type { Env } from './env';
+import { timeout } from './http';
 import { base64url } from './security';
 
 export interface Mail {
@@ -43,6 +45,7 @@ async function viaResend(env: Env, mail: Mail): Promise<string | null> {
       html: mail.html,
       ...(env.MAIL_REPLY_TO ? { reply_to: env.MAIL_REPLY_TO } : {}),
     }),
+    signal: timeout(),
   });
   if (res.ok) return null;
   return `Resend ${res.status}: ${(await res.text()).slice(0, 200)}`;
@@ -67,6 +70,7 @@ async function gmailToken(env: Env): Promise<string> {
       client_secret: env.GMAIL_CLIENT_SECRET ?? '',
       refresh_token: env.GMAIL_REFRESH_TOKEN ?? '',
     }),
+    signal: timeout(),
   });
   const body = (await res.json().catch(() => ({}))) as {
     access_token?: string;
@@ -136,6 +140,7 @@ async function viaGmail(env: Env, mail: Mail): Promise<string | null> {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ raw }),
+    signal: timeout(),
   });
   if (res.ok) return null;
   if (res.status === 401) cachedToken = null;
