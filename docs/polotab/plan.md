@@ -209,7 +209,9 @@ equipo y sacar horas para nómina. Requiere ligar empleados de PoloTab con `usua
 
 ## 5. Lo que descartamos (por ahora)
 
-- **Inventario de PoloTab:** duplicaría lo que ya hace nuestra app y cuesta un add-on.
+- **Inventario de PoloTab (y migrar el nuestro para usar su costo de venta):** su API no permite crear insumos,
+  costos, recetas ni existencias, así que la migración sería a mano; además cuesta un add-on. El costo de venta
+  lo calculamos en nuestra app con las ventas de PoloTab: ver [../ideas.md](../ideas.md).
 - **Escribir el menú en PoloTab desde `menu.json`:** los productos son por cadena; un error movería el menú de
   mostrador.
 - **Módulo B2B y factura:** los clientes casi no piden factura (dueño, dic. 2026) y cuesta un add-on. Si cambia,
