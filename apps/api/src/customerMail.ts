@@ -15,7 +15,8 @@ import {
 import type { Mail } from './mail';
 import { type OrderRow, refundCentsFor } from './orders';
 
-const esc = (s: string) =>
+/** Escapa texto para meterlo en HTML (lo que escribe el cliente o el equipo). */
+export const esc = (s: string) =>
   s.replace(
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
