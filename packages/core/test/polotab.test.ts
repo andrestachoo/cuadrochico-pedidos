@@ -12,6 +12,7 @@ import {
   type PolotabPrices,
   pickPolotabPrice,
   polotabMap,
+  polotabPublishAt,
   polotabPublishDue,
   quote,
   readPosOrder,
@@ -420,6 +421,14 @@ describe('buildPolotabOrder', () => {
 describe('polotabPublishDue', () => {
   const TZ = defaultSettings.timezone;
   const at = (iso: string) => new Date(iso);
+  it('dice a qué hora se publica (para mostrarlo en el admin)', () => {
+    expect(polotabPublishAt({ date: '2027-01-20', time: '15:00' }, TZ).toISOString()).toBe(
+      '2027-01-20T13:00:00.000Z',
+    );
+    expect(polotabPublishAt({ date: '2027-01-20', time: '08:00' }, TZ).toISOString()).toBe(
+      '2027-01-20T11:00:00.000Z',
+    );
+  });
   it('se publica a las 7:00 del día de la entrega', () => {
     const slot = { date: '2027-01-20', time: '15:00' };
     expect(polotabPublishDue(slot, at('2027-01-20T12:59:00Z'), TZ)).toBe(false); // 6:59 en Monterrey
