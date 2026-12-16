@@ -17,7 +17,8 @@ hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las t
 - Compras usa el conteo más reciente de cada preparación, sin importar en qué área se anotó.
 - En «Equipo» y en la actividad se distinguen los conteos de preparaciones.
 - Temporada: salen las preparaciones de otoño y entran las de invierno (jarabe de mantequilla avellanada,
-  concentrado y cold foam de elote, espuma de manchego y mermelada de guayaba) en la copia de la página.
+  cold foam de elote, espuma de manchego y mermelada de guayaba; el concentrado de elote no se cuenta porque
+  se hace y se convierte en cold foam el mismo día) en la copia de la página.
   La lista en vivo viene de la pestaña «Preparaciones» de la hoja del catálogo y se cambia ahí.
 
 ## 1.0.0 · lanzamiento
