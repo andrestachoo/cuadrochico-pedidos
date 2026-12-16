@@ -4,6 +4,22 @@ Versiones con [semver](https://semver.org/lang/es/): **mayor** si cambia algo qu
 hacer distinto, **menor** para funciones nuevas, **parche** para arreglos. Las tres partes del monorepo
 (`packages/core`, `apps/api`, `apps/web`) llevan la misma versión.
 
+## 1.1.0 · precios desde PoloTab
+
+**Para el equipo**
+
+- Los precios de mayoreo salen del POS: si cambias el precio de una bebida, una leche o un jarabe en el
+  Backoffice de PoloTab, la tienda lo cobra en máximo 15 minutos (al momento si el webhook está configurado).
+  Los pedidos que ya estaban hechos conservan su precio. El descuento por volumen sigue igual.
+- Telegram avisa cada cambio de precio, si algún producto ya no se pudo leer (se queda el precio anterior) y si
+  PoloTab lleva más de 24 h sin responder.
+- «Estado de la configuración» en el admin muestra cuándo se leyeron los precios por última vez.
+- Sin la llave de PoloTab, todo sigue como antes (precios de `menu.json`).
+
+**Para clientes**
+
+- Ningún cambio visible: los precios de hoy son los mismos en la tienda y en el POS.
+
 ## 1.0.0 · lanzamiento
 
 Primera versión abierta a clientes.
