@@ -135,6 +135,10 @@
           "name": "Canela",
           "itemId": "9e361b3d-e59a-4054-9ebe-50a85c6fe200"
         },
+        "platano": {
+          "name": "Banana",
+          "itemId": "6d3958bf-0563-49a4-ad54-9ccc4b3f7dad"
+        },
         "caramelo": {
           "name": "Caramelo",
           "itemId": "c5be60c8-f1ea-453f-9cfa-792077e8933b"

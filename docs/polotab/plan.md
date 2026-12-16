@@ -115,8 +115,7 @@ jarabe se lee de PoloTab. El descuento por volumen, el mínimo y la anticipació
 **Revisión del catálogo real (16 dic. 2026, canal POS):** las 8 bebidas existen con el mismo nombre y precio que
 la tienda, y las leches y jarabes también cuadran. Diferencias:
 
-- **Jarabe de plátano:** la tienda lo ofrece, pero en PoloTab no existe. Hay que darlo de alta en PoloTab o quitarlo
-  de la tienda.
+- **Jarabe de plátano:** no existía en PoloTab; el dueño lo dio de alta como «Banana» ($5) y ya está en el mapa.
 - «Moka» en la tienda es «Mocha» en PoloTab (solo cambia el nombre).
 - En el POS, el Cinnamon Banana Latte, el Matcha Latte y el Chai Latte piden **Frío/Caliente** y el Cinnamon
   Banana Latte también **Grano**. La tienda no lo pregunta: el pedido manda siempre «Frio» y «Tolva»
