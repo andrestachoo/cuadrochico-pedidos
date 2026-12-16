@@ -1,5 +1,5 @@
 {
-  "base": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTyhObJMNCcGhSSHNJni8nruW-LCnKA5zNx7YR8pSKl2JWqDD0tl7ovivnoJZksnQ/pub",
+  "base": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSHIyTHSGz3dp3H16slsSOHMUm1V3wXAHRNYxOSyoewUNaO7rW4ywzrMef3KYRxIx6rDALN8IjeW7y_/pub",
   "tabs": [
     { "key": "insumos", "gid": "1648174302", "header": "Insumo", "minRows": 6 },
     { "key": "preparaciones", "gid": "763189205", "header": "Preparación", "minRows": 1 },
