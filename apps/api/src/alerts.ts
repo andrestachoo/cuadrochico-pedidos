@@ -12,7 +12,8 @@ export function resetAlerts(): void {
   lastSent.clear();
 }
 
-const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+/** El mensaje de un error cualquiera, para avisos y registros. */
+export const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** `where`: qué falló, p. ej. "POST /api/webhooks/mercadopago" o "cron". */
 export async function alertError(env: Env, where: string, err: unknown, now = Date.now()): Promise<void> {

@@ -10,6 +10,7 @@ import {
   type Settings,
   slotDayWord,
 } from '@cuadrochico/core';
+import { errText } from './alerts';
 import { calendarEnabled, deleteOrderEvent, upsertOrderEvent } from './calendar';
 import {
   type MailContext,
@@ -23,10 +24,8 @@ import type { Env } from './env';
 import { type Mail, mailEnabled, sendMail } from './mail';
 import { refundPayment } from './mercadopago';
 import { orderLinkFor } from './orderLink';
-import { logEvent, type OrderRow, refundCentsFor } from './orders';
+import { logEvent, type OrderRow, orderSummary, refundCentsFor } from './orders';
 import { notifyTeam } from './telegram';
-
-const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Estados en los que el pedido tiene evento en el calendario. */
 const ON_CALENDAR: readonly OrderStatus[] = ['confirmed', 'ready', 'completed'];
@@ -65,9 +64,6 @@ async function removeCalendar(env: Env, code: string): Promise<void> {
   }
 }
 
-const summary = (r: OrderRow) =>
-  `${r.code} · ${r.drinks} bebidas · ${r.customer_name} · ${r.slot_date} ${r.slot_time}`;
-
 /** Liga del pedido (si se puede volver a armar) y dirección del sitio para los correos posteriores al primero. */
 async function mailContext(env: Env, r: OrderRow): Promise<MailContext> {
   return { orderUrl: await orderLinkFor(env, r), baseUrl: env.PUBLIC_URL ?? null };
@@ -95,7 +91,7 @@ export async function onOrderCreated(
   await Promise.all([
     notifyTeam(
       env,
-      `🆕 Pedido nuevo ${summary(r)}\nTotal ${formatMXN(r.total_cents)} · por cobrar ahora ${formatMXN(r.due_now_cents)} (${plan}, ${method}).\nTel. ${r.customer_phone}`,
+      `🆕 Pedido nuevo ${orderSummary(r)}\nTotal ${formatMXN(r.total_cents)} · por cobrar ahora ${formatMXN(r.due_now_cents)} (${plan}, ${method}).\nTel. ${r.customer_phone}`,
     ),
     mailCustomer(
       env,
@@ -114,7 +110,7 @@ export async function onOrderCreated(
 export async function onProofUploaded(env: Env, r: OrderRow, replaced: boolean): Promise<void> {
   await notifyTeam(
     env,
-    `📎 ${replaced ? 'Comprobante nuevo (reemplaza al anterior)' : 'Comprobante recibido'} ${summary(r)}
+    `📎 ${replaced ? 'Comprobante nuevo (reemplaza al anterior)' : 'Comprobante recibido'} ${orderSummary(r)}
 Por cobrar ${formatMXN(r.due_now_cents)} por transferencia. Revísalo en el admin y confirma el pago.`,
   );
 }
@@ -193,7 +189,7 @@ export async function onStatusChanged(
     tasks.push(
       notifyTeam(
         env,
-        `✅ Pago confirmado ${summary(r)}\nPagado ${formatMXN(r.paid_cents)} de ${formatMXN(r.total_cents)}.`,
+        `✅ Pago confirmado ${orderSummary(r)}\nPagado ${formatMXN(r.paid_cents)} de ${formatMXN(r.total_cents)}.`,
       ),
     );
     tasks.push(syncCalendar(env, r, settings));
@@ -237,6 +233,6 @@ async function handleCancel(
   } else text = `Devolver a mano: ${formatMXN(refund)} por transferencia. Tel. ${r.customer_phone}`;
   await notifyTeam(
     env,
-    `❌ ${by === 'customer' ? 'El cliente canceló' : 'Cancelado desde el admin'} ${summary(r)}\n${text}`,
+    `❌ ${by === 'customer' ? 'El cliente canceló' : 'Cancelado desde el admin'} ${orderSummary(r)}\n${text}`,
   );
 }
