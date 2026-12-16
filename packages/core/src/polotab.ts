@@ -138,7 +138,8 @@ export function extractPolotabPrices(raw: unknown, map: PolotabMap): PolotabExtr
   for (const m of menus) for (const g of m.modifierGroups ?? []) addGroup(g);
   for (const { it } of items) for (const g of it.modifierGroups ?? []) addGroup(g);
 
-  const prices: PolotabPrices = { items: {}, options: {}, extras: {} };
+  const extras: Record<string, PolotabPrice> = {};
+  const prices: PolotabPrices = { items: {}, options: {}, extras };
   const problems: string[] = [];
   const triedExtras = new Set<string>();
   const priced = (p: RawPrice, taxId: string | null | undefined): PolotabPrice => ({
@@ -172,7 +173,7 @@ export function extractPolotabPrices(raw: unknown, map: PolotabMap): PolotabExtr
         problems.push(`La elección «${d.option}» (${d.group}) ya no está en PoloTab o no tiene precio.`);
         continue;
       }
-      (prices.extras ??= {})[k] = priced(dp, mi.taxId);
+      extras[k] = priced(dp, mi.taxId);
     }
   }
 
