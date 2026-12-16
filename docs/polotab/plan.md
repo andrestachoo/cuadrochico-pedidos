@@ -99,18 +99,30 @@ La conversión va en una sola función de `core`.
 
 ### 3.4 Equivalencias de menú
 
-Nuestro `menu.json` sigue siendo la fuente del menú y del precio de la web. Agregamos
+**Decidido (dueño, dic. 2026): los precios salen de PoloTab.** `menu.json` sigue diciendo qué se vende en
+mayoreo (bebidas, opciones, categorías, temporada, fotos y textos); el **precio** de cada bebida, variante y
+jarabe se lee de PoloTab. El descuento por volumen, el mínimo y la anticipación siguen en `settings.json`.
+
+- El Worker lee el menú del canal de PoloTab cada 15 minutos (y al llegar un webhook `prices.*` o `items.*`) y
+  guarda en D1 la **última versión buena**, igual que las pestañas del catálogo del equipo.
+- `/api/catalog` y la cotización del servidor usan ese menú: la web y el servidor siempre cotizan con el mismo
+  precio, así que la regla de cero discrepancias se mantiene.
+- Un pedido ya hecho conserva su precio (`quote_json`); un cambio en PoloTab solo afecta carritos nuevos.
+- Si PoloTab no responde, se usa la última versión buena. Si una bebida no aparece en PoloTab o llega con precio
+  0, se queda la anterior y se avisa por Telegram. Si nunca se ha leído, se usa el precio de `menu.json`.
+- La función que aplica los precios es pura (`core`) y lleva pruebas.
+
+Para eso agregamos
 `packages/core/data/polotab-map.json` que traduce cada bebida, leche y jarabe a sus IDs en PoloTab
-(item, menú, precio, impuesto, grupo de modificadores). Un chequeo diario (y los webhooks `items.*` y `prices.*`)
-avisa por Telegram si en PoloTab se borró un producto o cambió un precio que usamos.
+(item, menú, precio, impuesto, grupo de modificadores). Si en PoloTab se borra un producto que usamos, avisa por
+Telegram.
 
 **Decidido (dueño, dic. 2026): se usan los productos de mostrador.** Las bebidas de mayoreo ya existen en
 PoloTab con el mismo precio que en mostrador; lo único distinto es el descuento por volumen, que va como
 descuento del pedido (3.5). No hacen falta productos, menú ni canal aparte.
 
 Consecuencia: la tabla de equivalencias es solo de IDs (producto, menú, precio, impuesto y modificadores de
-leche y jarabe). El chequeo diario además compara el precio de PoloTab con el de `menu.json`: si alguien cambia
-un precio en un lado y no en el otro, avisa antes de que un pedido salga descuadrado.
+leche y jarabe). Como el precio se lee de PoloTab, ya no hay dos precios que mantener iguales.
 
 ### 3.5 Cuadrar el precio (regla: cero discrepancias)
 
@@ -141,9 +153,11 @@ Mercado Pago o el equipo a mano.
 - **El upsert reemplaza el pedido completo.** Antes de actualizar, hay que leer el pedido de PoloTab y conservar
   lo que hizo el barista (pagos, cambios). Si mandamos un carrito viejo, borramos su trabajo. Por eso, después
   de publicar, **el POS manda** y nosotros solo reflejamos.
-- **Los webhooks no vienen firmados** (la documentación no menciona firma). La URL lleva un secreto y, además, del
-  webhook solo usamos el id: siempre volvemos a pedir el pedido a la API antes de cambiar algo. Se deduplica por
-  el `id` del evento.
+- **Webhooks:** URL `https://cuadrochico-pedidos.cuadrochico-api.workers.dev/api/webhooks/polotab`. Backoffice
+  pide un «secreto del webhook», pero la documentación no dice cómo lo usa (encabezado o firma). **[VERIFICAR]**
+  con la primera entrega real. Se guarda como secreto del Worker `POLOTAB_WEBHOOK_SECRET`. De todos modos, del
+  webhook solo usamos el id: siempre volvemos a pedir el dato a la API antes de cambiar algo. Se deduplica por el
+  `id` del evento.
 - Llave y restaurante en secretos (`POLOTAB_API_KEY`, `POLOTAB_RESTAURANT_ID`), nunca en el repo. El token se
   guarda y se renueva antes de vencer.
 - La traducción pedido → PoloTab es una función pura en `packages/core/src/polotab.ts`, con pruebas. Las
