@@ -14,9 +14,8 @@ Fuentes (leídas el 16 dic. 2026): guías y referencia de <https://developer.pol
   referencia externa (`externalOrderReference`), notas, descuentos y el anticipo ya cobrado como pago. El
   barista lo ve en la vista de entregas del POS, cobra el saldo en caja y lo marca entregado; PoloTab nos avisa
   por webhook y nuestro pedido se actualiza solo.
-- **Sorpresa útil: PoloTab tiene un módulo B2B** (clientes empresa con RFC, régimen fiscal y uso de CFDI, precios
-  por cliente y pedidos tipo `b2b`). Es justo el perfil de las posadas de oficina. Requiere el add-on
-  `b2b_sales` (costo desconocido). Sirve si queremos **facturar** desde PoloTab.
+- PoloTab también tiene un **módulo B2B** (clientes empresa con datos fiscales, precios por cliente y pedidos tipo
+  `b2b`, con add-on de pago). **Descartado:** los clientes casi no piden factura (decisión del dueño, dic. 2026).
 - **Segunda sorpresa: el inventario de PoloTab ya está en producción** (nov. 2026, add-on de pago). No lo
   necesitamos porque el inventario vive en nuestra app, pero sí nos sirven las **ventas de PoloTab** para calcular
   el consumo teórico y la merma contra nuestros conteos.
@@ -34,7 +33,7 @@ Fuentes (leídas el 16 dic. 2026): guías y referencia de <https://developer.pol
 | Menú (escritura) | crear/editar items, menús, grupos | No por ahora | Riesgo de pisar el menú de mostrador. Nuestro `menu.json` sigue mandando en la web. |
 | Disponibilidad | `GET/POST/PUT/DELETE /menus/v1/unavailable_entities` + webhooks | Sí, P2 | Cruzar agotados entre la app del equipo y el POS. |
 | Avisos al POS | `POST /notifications/v1/notifications` | **Sí, barato** | Aviso con sonido en las terminales: pedido de mayoreo nuevo, producción del día. |
-| B2B | `/b2b/v1/customers`, `prices`, `default_prices`, `items` + webhook | Tal vez, P3 | Clientes empresa con datos fiscales, precios de mayoreo propios, factura. Requiere add-on. |
+| B2B | `/b2b/v1/customers`, `prices`, `default_prices`, `items` + webhook | No | Clientes empresa con datos fiscales y factura. Requiere add-on; los clientes casi no piden factura. |
 | Inventario | `/inventory/v1/preparations`, `…/productions`, `ingredients` | No | Ya tenemos inventario propio. Requiere add-on y duplicaría el trabajo. |
 | Caja | `GET /cashregister/v1/operations` (+ reportes) + webhooks | Sí, P2 | Saber si se hizo el corte y con cuánto; ligarlo al cierre de turno. |
 | Personal y checadas | `/labor/v1/employees`, `employee_clock_events` + webhooks | Tal vez, P2 | Horas reales vs. horario; base para nómina. |
@@ -92,7 +91,7 @@ desde hoy en la cola de entregas del POS. **[VERIFICAR]** cómo muestra el POS u
 | — | `customerCount: 1` | Obligatorio, no negativo. |
 | `order_items` (bebida, leche, jarabe, cantidad) | `orderItems[]` con `itemId`, `menuId`, `priceId`, `taxId`, `quantity`, `orderItemModifiers[]` | Requiere una tabla de equivalencias (3.4). |
 | Descuento por volumen (5/10/15 %) | `discounts[]` a nivel pedido | Ver 3.5: preferimos monto fijo para cuadrar al centavo. |
-| `paid_cents` + `payment_method` | `payments[]` con `status: "completed"` | MP → `paymentMethod: "app"` (con llave de app) u `"other"`; transferencia → `"bank_transfer"`. `paymentAuthCode` = id de MP. |
+| `paid_cents` + `payment_method` | `payments[]` con `status: "completed"` | Transferencia → `"bank_transfer"`. Mercado Pago → `"other"` con `paymentAuthCode` = id de MP (o `"app"` si operamos con llave de app). Ver 3.9. |
 | Saldo pendiente | sin pago | El barista lo cobra en el POS. Nos llega por webhook. |
 
 Ojo con las unidades: PoloTab maneja **pesos con decimales** (`totalAmount: 65`) y nosotros **centavos enteros**.
@@ -105,12 +104,13 @@ Nuestro `menu.json` sigue siendo la fuente del menú y del precio de la web. Agr
 (item, menú, precio, impuesto, grupo de modificadores). Un chequeo diario (y los webhooks `items.*` y `prices.*`)
 avisa por Telegram si en PoloTab se borró un producto o cambió un precio que usamos.
 
-Decisión pendiente: **¿con qué productos de PoloTab se registra el mayoreo?** (sección 6, pregunta 1)
+**Decidido (dueño, dic. 2026): se usan los productos de mostrador.** Las bebidas de mayoreo ya existen en
+PoloTab con el mismo precio que en mostrador; lo único distinto es el descuento por volumen, que va como
+descuento del pedido (3.5). No hacen falta productos, menú ni canal aparte.
 
-- **A. Productos de mostrador + descuento que cuadra.** Lo más rápido; los reportes por producto quedan bien.
-- **B. Productos o menú “Mayoreo” propios** (canal o menú aparte con los precios de `menu.json`). Más limpio para
-  separar ventas de mayoreo en reportes.
-- **C. Módulo B2B** (`type: "b2b"`, precios B2B, cliente con RFC). Lo más completo, con factura; cuesta el add-on.
+Consecuencia: la tabla de equivalencias es solo de IDs (producto, menú, precio, impuesto y modificadores de
+leche y jarabe). El chequeo diario además compara el precio de PoloTab con el de `menu.json`: si alguien cambia
+un precio en un lado y no en el otro, avisa antes de que un pedido salga descuadrado.
 
 ### 3.5 Cuadrar el precio (regla: cero discrepancias)
 
@@ -158,8 +158,20 @@ Mercado Pago o el equipo a mano.
 | Pagos con `paymentMethod: "app"` | Su guía lo pide con llave de app | Sí; el reporte los atribuye a la app |
 | Cuenta de prueba gratis | No | **Sí:** 2 cadenas y 3 restaurantes de prueba, sin pagos reales |
 
-Recomendación: **probar con la app** (por la cuenta de prueba) y **operar con llave de cuenta**, salvo que
-queramos que los pagos de Mercado Pago aparezcan como “app” en los reportes.
+Recomendación: **probar con la app** (por la cuenta de prueba) y **operar con llave de cuenta**. Como el
+contador solo revisa los ingresos de la cuenta, no hace falta que PoloTab atribuya los pagos a una app.
+
+### 3.9 Pagos en PoloTab (decidido, dic. 2026)
+
+El contador solo revisa lo que entra a la cuenta del banco, así que el pago en PoloTab sirve para que el POS
+sepa **cuánto falta por cobrar**, no para contabilidad.
+
+- Transferencia → `bank_transfer`.
+- Mercado Pago → `other` con el id del pago de MP en `paymentAuthCode`. Si en Backoffice se da de alta
+  “Mercado Pago” como forma de pago, **[VERIFICAR]** si la API la puede usar: el catálogo de la API es fijo
+  (`cash`, `card`, `courtesy`, `gift_card`, `loyalty`, `bank_transfer`, `delivery_platform`, `app`, `other`).
+  No usar `card`, para no mezclarlo con la terminal de tarjetas.
+- El saldo se cobra en el POS con la forma de pago que use el cliente ese día.
 
 ## 4. Otras oportunidades, por prioridad
 
@@ -195,39 +207,39 @@ avisar si un día no hubo corte.
 `employee_clock_events` da entradas y salidas reales por empleado. Sirve para comparar con el horario del
 equipo y sacar horas para nómina. Requiere ligar empleados de PoloTab con `usuarios.js`.
 
-### P3 · Clientes empresa y factura (módulo B2B)
-Las posadas de oficina suelen pedir factura. Con el add-on `b2b_sales`: el checkout pregunta “¿Necesitas
-factura?”, creamos o reutilizamos el cliente B2B con RFC, régimen y uso de CFDI, y el pedido entra como `b2b`.
-Además permite precios por cliente (clientes recurrentes). Primero hay que confirmar costo y si PoloTab timbra
-la factura de estos pedidos.
-
 ## 5. Lo que descartamos (por ahora)
 
 - **Inventario de PoloTab:** duplicaría lo que ya hace nuestra app y cuesta un add-on.
 - **Escribir el menú en PoloTab desde `menu.json`:** los productos son por cadena; un error movería el menú de
   mostrador.
+- **Módulo B2B y factura:** los clientes casi no piden factura (dueño, dic. 2026) y cuesta un add-on. Si cambia,
+  permite clientes con RFC, régimen y uso de CFDI, precios por cliente y pedidos tipo `b2b`.
 - **Ubicaciones virtuales, admin embebido, lealtad:** no resuelven un problema que tengamos hoy.
 
-## 6. Preguntas para el dueño
+## 6. Decisiones del dueño (dic. 2026) y lo que falta
 
-1. ¿Las bebidas de mayoreo existen como productos en PoloTab? ¿Con el mismo precio que en mostrador?
-   (Define la opción A, B o C de 3.4.)
-2. ¿Queremos el mayoreo dentro de los reportes y el corte de PoloTab? ¿Cómo quiere el contador ver el anticipo
-   cobrado por Mercado Pago días antes de la entrega?
-3. ¿Los clientes empresa piden factura? ¿Cuánto cuesta el add-on B2B?
-4. ¿Quién en Backoffice puede crear la llave de API? ¿Cuál es el ID del restaurante?
-5. Regla de operación: el barista **no** vuelve a capturar en el POS un pedido de mayoreo que ya entró solo
+| Pregunta | Respuesta |
+|---|---|
+| ¿Las bebidas de mayoreo existen en PoloTab y con qué precio? | Sí, con el mismo precio de mostrador; solo cambia el descuento (3.4). |
+| ¿Cómo quiere el contador ver los anticipos? | Solo revisa los ingresos de la cuenta; no hay requisito. Pagos como transferencia u “otro” (3.9). |
+| ¿Piden factura? | Casi nunca: se descarta B2B (sección 5). |
+| ¿Hay llave de API? | Sí, el dueño ya tiene las llaves. |
+
+Falta:
+
+1. **ID del restaurante** y qué tipo de llave es (de cuenta o de app). La llave nunca va en el repo ni en el chat:
+   va en los secretos del Worker (`wrangler secret put`).
+2. Regla de operación: el barista **no** vuelve a capturar en el POS un pedido de mayoreo que ya entró solo
    (evita ventas dobles).
 
 ## 7. Plan por etapas
 
 | Etapa | Qué | Listo cuando |
 |---|---|---|
-| 0 · Probar (1–2 días) | Crear app en la consola, cuenta de prueba, copiar 2–3 bebidas del menú. Probar borrador → publicar, `estimatedPickupAt` en el POS, anticipo + cobro de saldo, anular y webhooks. En el restaurante real, solo **lectura** del catálogo para armar `polotab-map.json`. | Se resolvieron los [VERIFICAR] y las preguntas 1, 2 y 4. |
+| 0 · Probar (1–2 días) | Crear app en la consola, cuenta de prueba, copiar 2–3 bebidas del menú. Probar borrador → publicar, `estimatedPickupAt` en el POS, anticipo + cobro de saldo, anular y webhooks. En el restaurante real, solo **lectura** del catálogo para armar `polotab-map.json` y confirmar que los precios coinciden con `menu.json`. | Se resolvieron los [VERIFICAR]. |
 | 1 · Mayoreo → POS | Función pura y pruebas en `core`, cliente en `apps/api`, tabla `polotab_sync`, cron de publicación, webhook que refleja estados y pagos, aviso de discrepancias. Interruptor en `settings.json` para apagarlo. | Un pedido real de mayoreo se cobró y entregó desde el POS y cuadró al centavo. |
 | 2 · Avisos y caja | Avisos push al POS; corte de caja en el cierre de turno. | — |
 | 3 · Ventas → inventario | Equivalencias producto ↔ receta, consumo teórico, merma y margen en la app del equipo. | — |
-| 4 · B2B y factura | Solo si el dueño lo aprueba tras la pregunta 3. | — |
 
 ## 8. Huecos y riesgos de la API
 
