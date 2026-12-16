@@ -297,7 +297,7 @@ describe('buildPolotabOrder', () => {
     return r;
   };
 
-  const mixed = [
+  const mixed: Parameters<typeof quote>[0] = [
     { itemId: 'cinnamon-banana-latte', variantId: 'regular', qty: 6, options: { leche: 'avena' } },
     { itemId: 'cold-brew', variantId: 'regular', qty: 6, options: { jarabe: 'vainilla' } },
   ];
