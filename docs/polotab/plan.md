@@ -112,6 +112,19 @@ jarabe se lee de PoloTab. El descuento por volumen, el mínimo y la anticipació
   0, se queda la anterior y se avisa por Telegram. Si nunca se ha leído, se usa el precio de `menu.json`.
 - La función que aplica los precios es pura (`core`) y lleva pruebas.
 
+**Revisión del catálogo real (16 dic. 2026, canal POS):** las 8 bebidas existen con el mismo nombre y precio que
+la tienda, y las leches y jarabes también cuadran. Diferencias:
+
+- **Jarabe de plátano:** la tienda lo ofrece, pero en PoloTab no existe. Hay que darlo de alta en PoloTab o quitarlo
+  de la tienda.
+- «Moka» en la tienda es «Mocha» en PoloTab (solo cambia el nombre).
+- En el POS, el Cinnamon Banana Latte, el Matcha Latte y el Chai Latte piden **Frío/Caliente** y el Cinnamon
+  Banana Latte también **Grano**. La tienda no lo pregunta: el pedido manda siempre «Frio» y «Tolva»
+  (`requiredDefaults` en el mapa).
+- Los modificadores sí se pueden pausar como agotados (hoy «Jarabe Simple» está pausado), lo que resuelve el
+  [VERIFICAR] de la sección 4.
+- Todos los precios llevan el impuesto «IVA Incluido».
+
 Para eso agregamos
 `packages/core/data/polotab-map.json` que traduce cada bebida, leche y jarabe a sus IDs en PoloTab
 (item, menú, precio, impuesto, grupo de modificadores). Si en PoloTab se borra un producto que usamos, avisa por
