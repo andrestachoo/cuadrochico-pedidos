@@ -2198,3 +2198,20 @@ html.staff .dialog .btn.danger {
   border-color: var(--st-owe);
   color: var(--s-card);
 }
+
+html.staff .dialog .btn.primary {
+  background: var(--s-ink);
+  border-color: var(--s-ink);
+  color: var(--s-card);
+}
+
+/* En qué va el pedido en el POS: como una nota; en rojo si PoloTab falló. */
+.s-pos.err {
+  background: var(--st-owe-bg);
+  color: var(--st-owe);
+}
+
+.s-pos-err {
+  display: block;
+  margin-top: 2px;
+}

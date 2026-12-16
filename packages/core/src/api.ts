@@ -168,7 +168,24 @@ export interface AdminOrder extends PublicOrder {
   providerFeeCents: number | null;
   /** Monto a devolver a mano si se canceló a tiempo (`refundFor()`); null si no aplica. */
   refundCents: number | null;
+  /** El pedido en el POS de PoloTab; null si nunca se mandó (sin pagar o con los pedidos al POS apagados). */
+  pos: AdminPosState | null;
 }
+
+export interface AdminPosState {
+  /**
+   * `waiting`: aún no entra (lo reintenta el cron). `draft`: borrador, la barra todavía no lo ve.
+   * `published`: en la vista de entregas del POS. `closed`: se borró o anuló en el POS al cancelar.
+   */
+  stage: 'waiting' | 'draft' | 'published' | 'closed';
+  /** El último error de PoloTab con este pedido; vacío si no hay. */
+  error: string;
+  /** Cuándo se publica solo (ISO), mientras es borrador. */
+  publishAt: string | null;
+}
+
+// POST /api/admin/orders/:code/pos — solo gerentes: publica el borrador en el POS sin esperar a la mañana de la
+// entrega. Responde el pedido con su `pos` al día; 409 { error: 'locked' } si no se puede publicar.
 
 // GET /api/admin/orders?from=YYYY-MM-DD&to=YYYY-MM-DD&status=confirmed
 export interface AdminOrdersResponse {

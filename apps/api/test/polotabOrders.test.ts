@@ -1,6 +1,9 @@
 import { env } from 'cloudflare:test';
 import {
   type AdminConfigResponse,
+  type AdminOrder,
+  type AdminOrdersResponse,
+  type ApiError,
   type CreateOrderResponse,
   defaultSettings,
   derivedUuid,
@@ -273,6 +276,71 @@ describe('pedidos al POS de PoloTab', () => {
     await posWebhook(id);
     expect((await ours(created.order.code))?.status).toBe('confirmed');
     expect(out.telegram.filter((t) => t.includes('Anularon en el POS'))).toHaveLength(1);
+  });
+
+  it('el admin muestra en qué va el pedido en el POS y cuándo se publica solo', async () => {
+    const created = await confirmedOrder();
+    const { date } = created.order.slot;
+    const res = await admin(`/api/admin/orders?from=${date}&to=${date}`, {}, on());
+    const listed = ((await res.json()) as AdminOrdersResponse).orders.find(
+      (o) => o.code === created.order.code,
+    );
+    expect(listed?.pos).toEqual({
+      stage: 'draft',
+      error: '',
+      publishAt: zonedToUtc(date, '07:00', TZ).toISOString(),
+    });
+    // Sin pagar no está en el POS.
+    const unpaid = await createOrder();
+    const res2 = await admin(`/api/admin/orders?from=${date}&to=${date}`, {}, on());
+    const other = ((await res2.json()) as AdminOrdersResponse).orders.find(
+      (o) => o.code === unpaid.order.code,
+    );
+    expect(other?.pos).toBeNull();
+  });
+
+  it('un gerente puede publicar el borrador en el POS sin esperar a la mañana', async () => {
+    const created = await confirmedOrder();
+    const code = created.order.code;
+    const id = (await link(code))?.polotab_id ?? '';
+    const publish = (e = on()) => admin(`/api/admin/orders/${code}/pos`, { method: 'POST' }, e);
+
+    const res = await publish();
+    expect(res.status).toBe(200);
+    const { order } = (await res.json()) as { order: AdminOrder };
+    expect(order.pos).toMatchObject({ stage: 'published', error: '', publishAt: null });
+    expect(posOrder(id).status).toBe('in_progress');
+    expect(Math.round(posOrder(id).totalAmount * 100)).toBe(created.order.quote.totalCents);
+    expect(order.events.some((e) => e.detail.includes('antes de tiempo'))).toBe(true);
+
+    // Ya publicado: no se vuelve a publicar.
+    const again = await publish();
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as ApiError).error).toBe('locked');
+    expect(out.polotab.orderCalls.filter((c) => c.path.endsWith('/publish'))).toHaveLength(1);
+  });
+
+  it('publicar ya: solo gerentes, solo pedidos pagados y con el interruptor prendido', async () => {
+    const created = await confirmedOrder();
+    const code = created.order.code;
+    const login = await call('/api/staff/login', { method: 'POST', json: STAFF.barista }, on());
+    const token = ((await login.json()) as StaffLoginResponse).token;
+    const barista = await call(
+      `/api/admin/orders/${code}/pos`,
+      { method: 'POST', headers: { authorization: `Bearer ${token}` } },
+      on(),
+    );
+    expect(barista.status).toBe(403);
+
+    const off = testEnv({ POLOTAB_API_KEY: POLOTAB_KEY });
+    expect((await admin(`/api/admin/orders/${code}/pos`, { method: 'POST' }, off)).status).toBe(409);
+
+    const unpaid = await createOrder();
+    expect((await admin(`/api/admin/orders/${unpaid.order.code}/pos`, { method: 'POST' }, on())).status).toBe(
+      409,
+    );
+    expect((await admin('/api/admin/orders/CC-NADA/pos', { method: 'POST' }, on())).status).toBe(404);
+    expect(out.polotab.orderCalls.filter((c) => c.path.endsWith('/publish'))).toEqual([]);
   });
 
   it('un aviso de un pedido que no es de la tienda no hace nada', async () => {

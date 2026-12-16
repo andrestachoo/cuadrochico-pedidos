@@ -1,5 +1,6 @@
 import {
   type AdminOrder,
+  type AdminPosState,
   cancellationDeadline,
   cancelProblem,
   isRefundableOrder,
@@ -130,6 +131,7 @@ export function refundCentsFor(r: OrderRow, settings: Settings): number | null {
 export function toAdminOrder(
   r: OrderRow,
   events: EventRow[],
+  pos: AdminPosState | null,
   settings: Settings,
   now = new Date(),
 ): AdminOrder {
@@ -141,5 +143,6 @@ export function toAdminOrder(
     events,
     providerFeeCents: r.provider_fee_cents,
     refundCents: refundCentsFor(r, settings),
+    pos,
   };
 }

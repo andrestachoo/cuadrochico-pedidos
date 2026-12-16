@@ -3,7 +3,8 @@
  *
  * - Al confirmarse el pago, el pedido entra a PoloTab como BORRADOR (no lo ve la barra todavía), con el anticipo
  *   como pago. Si el pago cambia antes de publicar, se reenvía con los mismos ids.
- * - La mañana de la entrega se publica «en preparación» y aparece en la vista de entregas del POS.
+ * - La mañana de la entrega se publica «en preparación» y aparece en la vista de entregas del POS. Un gerente
+ *   puede publicarlo antes desde el admin.
  * - Después, el POS manda: la tienda solo refleja «listo», «entregado» y lo cobrado en caja (webhook y cron).
  * - Si se cancela en la tienda: el borrador se borra; uno publicado se anula.
  *
@@ -11,11 +12,13 @@
  * equipo recibe un aviso por Telegram. Las reglas viven en core/polotab.ts; aquí solo red, D1 y avisos.
  */
 import {
+  type AdminPosState,
   addDays,
   buildPolotabOrder,
   formatMXN,
   localDate,
   polotabMap,
+  polotabPublishAt,
   polotabPublishDue,
   type Quote,
   readPosOrder,
@@ -86,9 +89,15 @@ async function recordError(env: Env, r: OrderRow, link: PolotabOrderRow, error: 
 
 /**
  * Pone al día un pedido en PoloTab. Lo llaman el cron (todos los pendientes), los cambios de estado o pago de la
- * tienda y el webhook de PoloTab. Es idempotente: llamarlo de más no duplica nada.
+ * tienda, el webhook de PoloTab y el botón del admin (`publishNow`: publica sin esperar a la mañana de la
+ * entrega). Es idempotente: llamarlo de más no duplica nada.
  */
-export async function syncPolotabOrder(env: Env, code: string, now = new Date()): Promise<void> {
+export async function syncPolotabOrder(
+  env: Env,
+  code: string,
+  now = new Date(),
+  { publishNow = false } = {},
+): Promise<void> {
   if (!polotabOrdersEnabled(env)) return;
   const r = await getOrder(env.DB, code);
   if (!r) return;
@@ -111,7 +120,7 @@ export async function syncPolotabOrder(env: Env, code: string, now = new Date())
       if (!link) return;
     }
     if (link.published_at) return await reflectFromPos(env, r, link, settings);
-    await sendDraft(env, r, link, settings, now);
+    await sendDraft(env, r, link, settings, now, publishNow);
   } catch (err) {
     console.error('polotab pedido', code, err);
     if (link) await recordError(env, r, link, errText(err), now);
@@ -119,7 +128,14 @@ export async function syncPolotabOrder(env: Env, code: string, now = new Date())
 }
 
 /** Manda (o reenvía) el borrador y, si ya es la mañana de la entrega, lo publica. */
-async function sendDraft(env: Env, r: OrderRow, link: PolotabOrderRow, settings: Settings, now: Date) {
+async function sendDraft(
+  env: Env,
+  r: OrderRow,
+  link: PolotabOrderRow,
+  settings: Settings,
+  now: Date,
+  publishNow: boolean,
+) {
   const nowIso = now.toISOString();
   const needsSend = !link.sent_at || link.sent_paid_cents !== r.paid_cents || !!link.error;
   // Antes de reenviar, ver cómo está: si una publicación se cortó a medias, reenviar el borrador lo regresaría.
@@ -179,7 +195,8 @@ async function sendDraft(env: Env, r: OrderRow, link: PolotabOrderRow, settings:
       link.sent_at ? `borrador actualizado (pagado ${r.paid_cents} centavos)` : `borrador ${link.polotab_id}`,
     );
   }
-  if (!polotabPublishDue({ date: r.slot_date, time: r.slot_time }, now, settings.timezone)) return;
+  if (!publishNow && !polotabPublishDue({ date: r.slot_date, time: r.slot_time }, now, settings.timezone))
+    return;
   await polotabRequest(
     env,
     `orders/v1/orders/${link.polotab_id}/publish`,
@@ -310,6 +327,61 @@ export async function onPolotabOrderEvent(env: Env, polotabId: string): Promise<
     .bind(polotabId)
     .first<{ order_code: string }>();
   if (link) await syncPolotabOrder(env, link.order_code);
+}
+
+/** Para la tarjeta del pedido en el admin: en qué va en el POS. */
+export function posState(
+  link: PolotabOrderRow | null | undefined,
+  r: OrderRow,
+  timeZone: string,
+): AdminPosState | null {
+  if (!link) return null;
+  const stage = link.closed_at
+    ? 'closed'
+    : link.published_at
+      ? 'published'
+      : link.sent_at
+        ? 'draft'
+        : 'waiting';
+  return {
+    stage,
+    error: link.error,
+    publishAt:
+      stage === 'draft' || stage === 'waiting'
+        ? polotabPublishAt({ date: r.slot_date, time: r.slot_time }, timeZone).toISOString()
+        : null,
+  };
+}
+
+/** Las filas de `polotab_orders` de varios pedidos, por código. */
+export async function polotabLinksFor(
+  db: D1Database,
+  codes: string[],
+): Promise<Map<string, PolotabOrderRow>> {
+  const out = new Map<string, PolotabOrderRow>();
+  // D1 limita los parámetros por consulta: se piden en grupos (como eventsFor).
+  for (let i = 0; i < codes.length; i += 90) {
+    const chunk = codes.slice(i, i + 90);
+    const { results } = await db
+      .prepare(`SELECT * FROM polotab_orders WHERE order_code IN (${chunk.map(() => '?').join(', ')})`)
+      .bind(...chunk)
+      .all<PolotabOrderRow>();
+    for (const l of results) out.set(l.order_code, l);
+  }
+  return out;
+}
+
+/** Por qué no se puede publicar ya desde el admin; null si sí se puede. */
+export function publishNowProblem(
+  env: Env,
+  r: OrderRow,
+  link: PolotabOrderRow | null | undefined,
+): string | null {
+  if (!polotabOrdersEnabled(env)) return 'Los pedidos al POS están apagados.';
+  if (!ACTIVE.includes(r.status)) return 'Solo se publican pedidos pagados que no se han entregado.';
+  if (link?.closed_at) return 'Este pedido ya se quitó del POS.';
+  if (link?.published_at) return 'Este pedido ya está en el POS.';
+  return null;
 }
 
 export interface PolotabOrdersStatus {

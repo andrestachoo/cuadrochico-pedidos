@@ -1,5 +1,6 @@
 import {
   type AdminConfigResponse,
+  type AdminOrder,
   type AdminOrdersResponse,
   type AdminTestResponse,
   type ApiError,
@@ -67,7 +68,13 @@ import {
   toPublicOrder,
 } from './orders';
 import { menuFor, syncPolotabPrices } from './polotab';
-import { onPolotabOrderEvent, syncPolotabOrder } from './polotabOrders';
+import {
+  onPolotabOrderEvent,
+  polotabLinksFor,
+  posState,
+  publishNowProblem,
+  syncPolotabOrder,
+} from './polotabOrders';
 import { newOrderCode, safeEqual, sha256Hex } from './security';
 import { actorFor, login, publicStaff } from './staff';
 import { TEAM_APP_ORIGIN, team } from './team';
@@ -599,6 +606,16 @@ async function eventsFor(db: D1Database, codes: string[]): Promise<Map<string, E
   return out;
 }
 
+/** Pedidos para el admin, con su historial y cómo van en el POS. */
+async function adminOrders(env: Env, rows: OrderRow[]): Promise<AdminOrder[]> {
+  const codes = rows.map((r) => r.code);
+  const [events, links] = await Promise.all([eventsFor(env.DB, codes), polotabLinksFor(env.DB, codes)]);
+  const settings = settingsFor(env);
+  return rows.map((r) =>
+    toAdminOrder(r, events.get(r.code) ?? [], posState(links.get(r.code), r, settings.timezone), settings),
+  );
+}
+
 app.get('/api/admin/orders', async (c) => {
   const parsed = AdminOrdersQuery.safeParse(c.req.query());
   if (!parsed.success) return fail(c, 400, { error: 'validation', issues: zodIssues(parsed.error) });
@@ -617,14 +634,7 @@ app.get('/api/admin/orders', async (c) => {
   )
     .bind(...binds)
     .all<OrderRow>();
-  const events = await eventsFor(
-    c.env.DB,
-    results.map((r) => r.code),
-  );
-  const settings = settingsFor(c.env);
-  const body: AdminOrdersResponse = {
-    orders: results.map((r) => toAdminOrder(r, events.get(r.code) ?? [], settings)),
-  };
+  const body: AdminOrdersResponse = { orders: await adminOrders(c.env, results) };
   return c.json(body);
 });
 
@@ -684,8 +694,25 @@ app.patch('/api/admin/orders/:code', async (c) => {
   }
   if (note) await logEvent(env.DB, code, 'note', `${note} (${actor.name})`);
 
-  const events = await eventsFor(env.DB, [code]);
-  return c.json({ order: toAdminOrder(current, events.get(code) ?? [], settings) });
+  const [order] = await adminOrders(env, [current]);
+  return c.json({ order });
+});
+
+/** Publica el borrador en el POS ya, sin esperar a la mañana de la entrega (p. ej. para probar o adelantar). */
+app.post('/api/admin/orders/:code/pos', async (c) => {
+  const env = c.env;
+  if (c.get('actor').role !== 'manager')
+    return fail(c, 403, { error: 'forbidden', message: 'Solo un gerente puede publicar en el POS.' });
+  const code = c.req.param('code').toUpperCase();
+  const row = await getOrder(env.DB, code);
+  if (!row) return fail(c, 404, { error: 'not_found' });
+  const [link] = (await polotabLinksFor(env.DB, [code])).values();
+  const problem = publishNowProblem(env, row, link);
+  if (problem) return fail(c, 409, { error: 'locked', message: problem });
+  await syncPolotabOrder(env, code, new Date(), { publishNow: true });
+  await logEvent(env.DB, code, 'note', `publicado en el POS antes de tiempo (${c.get('actor').name})`);
+  const [order] = await adminOrders(env, [(await getOrder(env.DB, code)) ?? row]);
+  return c.json({ order });
 });
 
 // ---------- Estado de la configuración (gerentes)

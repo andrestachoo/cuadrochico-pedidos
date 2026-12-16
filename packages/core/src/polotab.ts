@@ -551,15 +551,20 @@ export const POLOTAB_PUBLISH_HOURS_BEFORE = 3;
  * El borrador se publica (aparece en la vista de entregas del POS) la mañana de la entrega, no el día que se
  * pagó: un pedido para dentro de una semana no debe estorbar en la cola desde hoy.
  */
+export function polotabPublishAt(slot: { date: string; time: string }, timeZone: string): Date {
+  const morning = zonedToUtc(slot.date, POLOTAB_PUBLISH_TIME, timeZone).getTime();
+  const before =
+    zonedToUtc(slot.date, slot.time, timeZone).getTime() - POLOTAB_PUBLISH_HOURS_BEFORE * 3600_000;
+  return new Date(Math.min(morning, before));
+}
+
+/** Ya toca publicar (ver `polotabPublishAt`). */
 export function polotabPublishDue(
   slot: { date: string; time: string },
   now: Date,
   timeZone: string,
 ): boolean {
-  const morning = zonedToUtc(slot.date, POLOTAB_PUBLISH_TIME, timeZone).getTime();
-  const before =
-    zonedToUtc(slot.date, slot.time, timeZone).getTime() - POLOTAB_PUBLISH_HOURS_BEFORE * 3600_000;
-  return now.getTime() >= Math.min(morning, before);
+  return now.getTime() >= polotabPublishAt(slot, timeZone).getTime();
 }
 
 const PosOrderSchema = z.object({
