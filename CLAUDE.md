@@ -1,48 +1,24 @@
-# Cuadrochico · guía para agentes y desarrolladores
+# Cuadrochico Crew — contexto para Claude
 
-Repositorio de Cuadrochico (barra de café en Monterrey).
-Hay dos mundos:
+App web de uso interno de Cuadrochico Café (Monterrey). Los baristas la usan desde el celular.
+Se publica con GitHub Pages desde este repositorio, que es PÚBLICO: nunca escribas claves, PIN ni datos personales aquí.
+Responde y escribe textos de la interfaz en español de México, con tono sencillo (los usa el equipo de la barra).
 
-| Ruta | Qué es | Reglas |
-|---|---|---|
-| `/` (raíz: `index.html`, `sw.js`, `usuarios.js`, íconos) | Herramienta interna del equipo, ya en uso. Se publica tal cual con GitHub Pages. | Legado. No refactorizar ni mover archivos sin pedirlo explícitamente: romperías la app instalada del equipo. |
-| `packages/`, `apps/` | Proyecto nuevo de pedidos de mayoreo para clientes. | Todo lo de abajo aplica. |
+## Estructura
+- `index.html`: toda la app en un solo archivo (HTML + CSS + JS). La lógica pura va entre `//LOGIC-START` y `//LOGIC-END` (objeto `Logic`) para poder probarla sin navegador.
+- `sw.js`: service worker (copia sin conexión, red primero). Si cambias la lista de archivos de la app, actualiza `ARCHIVOS` y el nombre de la caché.
+- `usuarios.js`: usuarios y PIN como hashes PBKDF2. NO lo regeneres ni lo sobrescribas: lo genera el dueño con `generar_pins.html`. No es seguridad real, solo un candado ligero.
+- `manifest.webmanifest`, íconos y logos: imagen de la app en el celular.
 
-Contexto de producto y decisiones: `docs/pedidos/contexto.md`. Léelo antes de cambiar reglas de negocio.
+## Datos
+- No hay servidor. El catálogo se lee de pestañas publicadas (CSV) de un Google Sheets; los envíos del equipo (cierres, avisos, horarios, conteos, agotados) van a un Google Form y se leen de su hoja publicada. Los identificadores están en la constante `CSV` y en el objeto del buzón dentro de `index.html`.
+- Estado local del teléfono en `localStorage` (claves `cc_*`).
+- Si una pestaña del catálogo falla, la app debe seguir funcionando con la copia guardada y mostrar un aviso, nunca quedar en blanco.
 
-**Puente entre los dos:** la app del equipo (raíz) comparte costos, recetas y bitácora a través de
-`/api/equipo/*` del Worker de `apps/api`, con el mismo login de PIN. Las reglas de esos datos viven en
-`packages/core/src/team.ts` como todas las demás. Plan y etapas: `docs/equipo/plan.md`; precios desde los
-Excel de Finanzas: `docs/equipo/excel.md`. Al tocar `index.html`, sube `VERSION`.
-
-## Arquitectura
-
-- `packages/core`: reglas de negocio puras en TypeScript.
-  - Incluye precios, descuentos, horarios, capacidad y validación con zod.
-  - Sin DOM ni APIs de Cloudflare.
-  - El menú y la configuración viven en `packages/core/data/*.json`.
-- `apps/api`: Cloudflare Worker (Hono) + D1.
-  - Es la única fuente de verdad del precio: siempre recalcula con `core` y nunca confía en el cliente.
-  - Sirve también los archivos estáticos de `apps/web/dist`.
-- `apps/web`: app del cliente en Vite + Preact, en español y pensada primero para celular.
-  - Usa `core` para cotizar al instante, pero el servidor confirma.
-
-## Convenciones
-
-- El dinero siempre va en **centavos enteros**. Las fechas se guardan en UTC (ISO); se muestran en `America/Monterrey`.
-- Los textos visibles al usuario van en español de México; los identificadores de código, en inglés.
-- Nada de secretos en el repo. Van en `.dev.vars` en local y en `wrangler secret put` en producción.
-- Cada regla de negocio nueva lleva su prueba en `packages/core/test`.
-- Antes de dar algo por terminado: `pnpm check` (lint + typecheck + tests).
-- Commits pequeños con mensaje en imperativo. Un cambio lógico por commit.
-- Versiones: semver en los `package.json` de `packages/` y `apps/` (los tres iguales). Cada publicación que cambie algo para clientes o equipo se anota en `docs/pedidos/CHANGELOG.md`.
-
-## Comandos
-
-```bash
-pnpm install
-pnpm check        # lint, tipos y pruebas de todo el monorepo
-pnpm dev          # web en local
-pnpm dev:api      # worker + D1 local
-pnpm deploy       # build web + deploy del worker
-```
+## Reglas al cambiar la app
+1. Sube la constante `VERSION` (texto "versión N · …") en cada cambio visible para el equipo.
+2. Mantén los nombres de usuario con el formato actual; los apodos del horario se enlazan con `Logic.apodoDe`.
+3. No agregues dependencias externas ni cargues scripts de terceros: la app debe abrir con señal débil.
+4. Prueba la lógica nueva (funciones de `Logic`) y revisa la pantalla en un ancho de celular (390 px).
+5. Cada cambio de la app obliga a actualizar la guía en PDF para baristas: avisa en el pull request qué páginas tocan.
+6. Los cambios entran por rama y pull request; no los publiques directo en la rama principal.
